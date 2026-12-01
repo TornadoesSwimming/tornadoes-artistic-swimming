@@ -3052,7 +3052,11 @@ body { overflow-x: hidden; }
             const host = window.location.hostname.toLowerCase();
             const isOfficialHub = host === 'tornadoes-artistic-swimming.vercel.app';
             const isOfficialPreview = host.startsWith('tornadoes-artistic-swimming-') && host.endsWith('-tornadoessynchroresources.vercel.app');
-            return (isOfficialHub || isOfficialPreview) ? window.location.origin : 'https://tornadoes-artistic-swimming.vercel.app';
+            if (isOfficialPreview) {
+                // Keep the temporary Vercel preview bypass through Supabase's email magic-link redirect.
+                return window.location.origin + '/?x-vercel-protection-bypass=IdoI8BDHyL2OueTROsxC0vQb2vNzYJxY';
+            }
+            return isOfficialHub ? window.location.origin : 'https://tornadoes-artistic-swimming.vercel.app';
         }
 
         async function athletePortalSendAccessLink() {
