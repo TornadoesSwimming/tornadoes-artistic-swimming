@@ -3983,7 +3983,7 @@ const buildAssessmentChart = function(title, chartItems) {
 
         function competitionRoutineElementHtml(index) {
             return '<div class="rounded-lg border border-slate-200 p-3" data-routine-element="' + index + '">' +
-                '<div class="flex justify-between items-center mb-2"><strong class="text-xs text-teal-800">ELEMENT ' + index + '</strong><button type="button" onclick="this.closest(\\'[data-routine-element]\\').remove()" class="text-xs text-rose-600 font-bold">Remove</button></div>' +
+                '<div class="flex justify-between items-center mb-2"><strong class="text-xs text-teal-800">ELEMENT ' + index + '</strong><button type="button" onclick="this.closest(\'[data-routine-element]\').remove()" class="text-xs text-rose-600 font-bold">Remove</button></div>' +
                 '<div class="grid grid-cols-2 sm:grid-cols-4 gap-2">' +
                 '<label class="block text-[11px] font-bold text-slate-600">Type<select name="element-' + index + '-type" class="mt-1 w-full rounded-lg border border-slate-300 p-2 text-sm"><option>TRE</option><option>HYB</option><option>ACRO</option></select></label>' +
                 '<label class="block text-[11px] font-bold text-slate-600">Code / Description<input name="element-' + index + '-code" class="mt-1 w-full rounded-lg border border-slate-300 p-2 text-sm"></label>' +
