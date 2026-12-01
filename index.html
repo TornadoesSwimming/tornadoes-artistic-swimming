@@ -3973,7 +3973,7 @@ const buildAssessmentChart = function(title, chartItems) {
                 routineBox.innerHTML = '<div class="space-y-3">' +
                     '<div class="rounded-lg bg-teal-50 p-3 text-sm font-bold text-teal-900">TRE · Technical Required Elements · Five required elements for Juniors. Enter one athlete at a time.</div>' +
                     (athlete ? '<div class="font-bold text-sm">'+portalEscape(athlete.full_name)+'</div>' : '<p class="text-sm text-slate-500">Select one Junior athlete above.</p>') +
-                    '<div id="competition-tre-elements" class="space-y-3">' + [1,2,3,4,5].map(n => competitionRoutineElementHtml(n)).join('') + '</div>' +
+                    '<div id="competition-tre-elements" class="space-y-3">' + [1,2,3,4,5].map(n => competitionRoutineElementHtml(n).replace(/<button[^>]*>Remove<\\/button>/, '')).join('') + '</div>' +
                     '<div class="text-right text-sm font-extrabold">TRE Total <input name="tre-total" type="number" step="0.001" min="0" class="ml-2 w-28 rounded border border-slate-300 p-2 text-right" placeholder="Official total"></div>' +
                     '</div>';
             } else {
