@@ -3788,13 +3788,13 @@ const buildAssessmentChart = function(title, chartItems) {
                 const eventIds = (participantResult.data || []).map(function(row) { return row.event_id; });
                 if (eventIds.length) {
                     const eventResult = await client.from('artistic_competition_events')
-                        .select('competition_name,competition_date,modality,category,event_name,official_score,placement,medal,detailed_scores')
+                        .select('id,competition_name,competition_date,modality,category,event_name,official_score,placement,medal,detailed_scores')
                         .in('id', eventIds)
                         .order('competition_date', { ascending: false });
                     if (eventResult.error) throw eventResult.error;
                     html += '<div class="p-5 border-t border-slate-200"><h4 class="font-extrabold text-slate-900 mb-3"><i class="fas fa-trophy text-amber-500 mr-2"></i>Official Competition Results</h4>';
                     for (const event of (eventResult.data || [])) {
-                        html += '<div class="rounded-xl border border-slate-200 p-3 mb-2"><div class="flex flex-wrap justify-between gap-2"><strong class="text-sm text-slate-900">' + portalEscape(event.competition_name) + '</strong><span class="text-xs text-slate-500">' + portalEscape(event.competition_date || '') + '</span></div>';
+                        html += '<div class="rounded-xl border border-slate-200 p-3 mb-2"><div class="flex flex-wrap justify-between items-start gap-2"><div><strong class="text-sm text-slate-900">' + portalEscape(event.competition_name) + '</strong><div class="text-xs text-slate-500">' + portalEscape(event.competition_date || '') + '</div></div>' + (isStaff ? '<button type="button" onclick="deleteCompetitionResult(\'' + portalEscape(event.id) + '\')" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100">Delete result</button>' : '') + '</div>';
                         html += '<div class="text-xs text-slate-600 mt-1">' + portalEscape(event.modality) + (event.category ? ' · ' + portalEscape(event.category) : '') + (event.event_name ? ' · ' + portalEscape(event.event_name) : '') + '</div>';
                         html += renderCompetitionDetailForAthlete(event, athlete.id);
                         html += '<div class="flex flex-wrap gap-3 text-xs font-bold text-teal-800 mt-2">';
@@ -4057,6 +4057,35 @@ const buildAssessmentChart = function(title, chartItems) {
         }
 
         async function selectedRecordsIsJunior(ids) { return portalActiveAthletes.filter(a=>ids.includes(a.id)).every(a=>/junior/i.test(getAthleteCompetitionCategory(a))); }
+
+        async function deleteCompetitionResult(eventId) {
+            if (!eventId) return;
+            const confirmed = window.confirm('Delete this official competition result and its athlete links? This cannot be undone.');
+            if (!confirmed) return;
+            const status = document.getElementById('athlete-portal-status');
+            try {
+                const sessionResult = await client.auth.getSession();
+                const session = sessionResult.data && sessionResult.data.session;
+                if (!session) throw new Error('Please sign in again before deleting a result.');
+                const userResult = await client.auth.getUser();
+                const user = userResult.data && userResult.data.user;
+                if (!user) throw new Error('Could not verify your staff account.');
+                const linkDelete = await client.from('artistic_competition_participants').delete().eq('event_id', eventId);
+                if (linkDelete.error) throw linkDelete.error;
+                const eventDelete = await client.from('artistic_competition_events').delete().eq('id', eventId);
+                if (eventDelete.error) throw eventDelete.error;
+                if (status) {
+                    status.classList.remove('hidden');
+                    status.textContent = 'Official competition result deleted.';
+                }
+                await loadAthletePortal(session);
+            } catch (error) {
+                if (status) {
+                    status.classList.remove('hidden');
+                    status.textContent = error.message || 'Could not delete the competition result.';
+                }
+            }
+        }
 
         async function saveCompetitionResult() {
             const client = getTornadoesPortalClient();
