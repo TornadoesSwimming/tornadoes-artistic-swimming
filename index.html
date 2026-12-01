@@ -2719,12 +2719,17 @@ body { overflow-x: hidden; }
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label class="text-xs font-bold text-slate-600">Competition name<input id="competition-name" required class="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm" placeholder="Competition name"></label>
           <label class="text-xs font-bold text-slate-600">Competition date<input id="competition-date" type="date" class="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm"></label>
-          <label class="text-xs font-bold text-slate-600">Modality<select id="competition-modality" required class="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm"><option>Figures</option><option>Solo</option><option>Duet</option><option>Team</option><option>Technical Routine</option><option>Free Routine</option></select></label>
+          <label class="text-xs font-bold text-slate-600">Modality<select id="competition-modality" required onchange="renderCompetitionDetailFields()" class="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm"><option>Figures</option><option>Solo</option><option>Duet</option><option>Team</option><option>Technical Routine</option><option>Free Routine</option></select></label>
           <label class="text-xs font-bold text-slate-600">Category<input id="competition-category" class="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm" placeholder="e.g. Youth 13–15"></label>
           <label class="text-xs font-bold text-slate-600">Event / routine name<input id="competition-event-name" class="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm" placeholder="Optional"></label>
           <label class="text-xs font-bold text-slate-600">Official score<input id="competition-score" type="number" step="0.001" class="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm" placeholder="Official score"></label>
           <label class="text-xs font-bold text-slate-600">Placement<input id="competition-placement" class="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm" placeholder="e.g. 1st"></label>
           <label class="text-xs font-bold text-slate-600">Medal<select id="competition-medal" class="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm"><option value="">No medal / not applicable</option><option>Gold</option><option>Silver</option><option>Bronze</option></select></label>
+        </div>
+        <div id="competition-detail-fields" class="rounded-xl border border-slate-200 p-4 space-y-4">
+          <div><h4 class="font-extrabold text-slate-900">Detailed scoring</h4><p class="text-xs text-slate-500 mt-1">Enter the official judging breakdown. Figures are recorded separately for each athlete; routine scoring is shared for the selected routine.</p></div>
+          <div id="competition-figure-athlete-scores" class="hidden space-y-3"></div>
+          <div id="competition-routine-scores" class="hidden space-y-4"></div>
         </div>
         <div><div class="text-xs font-bold text-slate-600 mb-2">Athletes linked to this result</div><div id="competition-athlete-picker" class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-64 overflow-y-auto rounded-lg border border-slate-200 p-3 text-sm"><span class="text-slate-400">Athlete list loads after sign-in.</span></div><p class="text-[11px] text-slate-500 mt-2">For Team, select every team member. The score will be saved once and shared across their profiles.</p></div>
         <label class="flex items-center gap-2 text-sm text-slate-700"><input id="competition-publish" type="checkbox" class="rounded border-slate-300"> Publish this official result to linked parents</label>
@@ -3779,7 +3784,7 @@ const buildAssessmentChart = function(title, chartItems) {
                 const eventIds = (participantResult.data || []).map(function(row) { return row.event_id; });
                 if (eventIds.length) {
                     const eventResult = await client.from('artistic_competition_events')
-                        .select('competition_name,competition_date,modality,category,event_name,official_score,placement,medal')
+                        .select('competition_name,competition_date,modality,category,event_name,official_score,placement,medal,detailed_scores')
                         .in('id', eventIds)
                         .order('competition_date', { ascending: false });
                     if (eventResult.error) throw eventResult.error;
@@ -3812,6 +3817,8 @@ const buildAssessmentChart = function(title, chartItems) {
                     const competitionCategory = getAthleteCompetitionCategory(a);
                     return '<label class="flex items-center gap-2 rounded-lg bg-slate-50 p-2"><input type="checkbox" name="competition-athlete" value="' + portalEscape(a.id) + '" class="rounded border-slate-300"><span>' + portalEscape(a.full_name) + ' <span class="text-slate-400">(Competition: ' + portalEscape(competitionCategory) + ')</span></span></label>';
                 }).join('');
+                renderCompetitionDetailFields();
+                document.querySelectorAll('input[name="competition-athlete"]').forEach(function(input) { input.addEventListener('change', renderCompetitionDetailFields); });
             } else {
                 portalActiveAthletes = profileResult.data;
                 document.getElementById('training-attendance-panel').classList.add('hidden');
@@ -3901,6 +3908,104 @@ const buildAssessmentChart = function(title, chartItems) {
             }
         }
 
+        function competitionNumberInput(label, name, attrs) {
+            return '<label class="block text-[11px] font-bold text-slate-600">' + label +
+                '<input name="' + name + '" ' + (attrs || '') + ' class="mt-1 w-full min-w-0 rounded-lg border border-slate-300 p-2 text-sm font-medium text-slate-800" type="number" step="0.001" placeholder="—"></label>';
+        }
+
+        function renderCompetitionDetailFields() {
+            const modality = document.getElementById('competition-modality').value;
+            const figureBox = document.getElementById('competition-figure-athlete-scores');
+            const routineBox = document.getElementById('competition-routine-scores');
+            figureBox.classList.toggle('hidden', modality !== 'Figures');
+            routineBox.classList.toggle('hidden', modality === 'Figures');
+            if (modality === 'Figures') {
+                const athletes = Array.from(document.querySelectorAll('input[name="competition-athlete"]'));
+                const selected = athletes.filter(x => x.checked);
+                figureBox.innerHTML = selected.length ? selected.map(input => {
+                    const athlete = portalActiveAthletes.find(a => a.id === input.value);
+                    return '<div class="rounded-xl bg-slate-50 border border-slate-200 p-3" data-figure-athlete="' + portalEscape(input.value) + '">' +
+                        '<h5 class="font-bold text-sm text-slate-900 mb-3">' + portalEscape(athlete ? athlete.full_name : 'Athlete') + '</h5>' +
+                        [1,2,3,4].map(n => '<div class="rounded-lg border border-slate-200 bg-white p-3 mb-3" data-figure-row="' + n + '">' +
+                            '<div class="font-bold text-xs text-teal-800 mb-2">FIGURE ' + n + '</div>' +
+                            '<div class="grid grid-cols-2 sm:grid-cols-4 gap-2">' +
+                            '<label class="block text-[11px] font-bold text-slate-600">Figure name<input name="figure-' + n + '-name" class="mt-1 w-full rounded-lg border border-slate-300 p-2 text-sm" placeholder="e.g. Somersault Back"></label>' +
+                            '<label class="block text-[11px] font-bold text-slate-600">Figure code<input name="figure-' + n + '-code" class="mt-1 w-full rounded-lg border border-slate-300 p-2 text-sm" placeholder="Official code"></label>' +
+                            competitionNumberInput('DD','figure-' + n + '-dd','min="0"') +
+                            competitionNumberInput('Final figure score','figure-' + n + '-score','min="0"') +
+                            '</div><div class="grid grid-cols-5 gap-2 mt-2">' +
+                            [1,2,3,4,5].map(j => competitionNumberInput('J' + j,'figure-' + n + '-j' + j,'min="0" max="10"')).join('') +
+                            '</div></div>').join('') +
+                        '<div class="text-right text-sm font-extrabold text-teal-800">Official Figures Total: <input name="figures-total" type="number" step="0.001" min="0" class="ml-2 w-28 rounded-lg border border-slate-300 p-2 text-right" placeholder="—"></div>' +
+                    '</div>';
+                }).join('') : '<p class="text-sm text-slate-500">Select the participating athletes above to enter each athlete’s four figure scores.</p>';
+            } else {
+                routineBox.innerHTML = '<div class="space-y-3">' +
+                    '<div class="flex items-center justify-between gap-2"><div><h5 class="font-bold text-sm text-slate-900">A. Elements</h5><p class="text-xs text-slate-500">Add each element in music order.</p></div><button type="button" onclick="addCompetitionRoutineElement()" class="rounded-lg bg-teal-700 px-3 py-2 text-xs font-bold text-white">+ Add element</button></div>' +
+                    '<div id="competition-routine-elements" class="space-y-3">' + competitionRoutineElementHtml(1) + '</div>' +
+                    '<div class="rounded-lg bg-slate-50 border border-slate-200 p-3"><div class="flex justify-between text-sm"><span class="font-bold">Elements Total</span><input name="routine-elements-total" type="number" step="0.001" min="0" class="w-28 rounded border border-slate-300 p-2 text-right" placeholder="—"></div></div>' +
+                    '<div><h5 class="font-bold text-sm text-slate-900">B. Artistic Impression</h5><p class="text-xs text-slate-500 mb-2">Separate panel of five judges. Enter the official factor for each criterion.</p>' +
+                    ['Choreography & Musicality','Performance','Transitions'].map((criterion,i) => '<div class="rounded-lg border border-slate-200 p-3 mb-2"><div class="font-bold text-xs text-teal-800 mb-2">' + criterion + '</div><div class="grid grid-cols-5 gap-2">' + [1,2,3,4,5].map(j => competitionNumberInput('J' + j,'art-' + i + '-j' + j,'min="0" max="10"')).join('') + '</div><div class="grid grid-cols-2 gap-2 mt-2">' + competitionNumberInput('Avg','art-' + i + '-avg','min="0" max="10"') + competitionNumberInput('Factor','art-' + i + '-factor','min="0"') + '</div></div>').join('') +
+                    '<div class="text-right text-sm font-extrabold">Artistic Impression Total <input name="routine-artistic-total" type="number" step="0.001" min="0" class="ml-2 w-28 rounded border border-slate-300 p-2 text-right" placeholder="—"></div></div>' +
+                    '<div><h5 class="font-bold text-sm text-slate-900">C. Penalties / Deductions</h5><div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-2">' +
+                    competitionNumberInput('Synchronization','penalty-synchronization','min="0"') +
+                    competitionNumberInput('Time limit','penalty-time','min="0"') +
+                    competitionNumberInput('Pool / boundary','penalty-boundary','min="0"') +
+                    competitionNumberInput('Penalty total','penalty-total','min="0"') + '</div></div>' +
+                    '<div class="rounded-xl bg-slate-900 text-white p-4"><div class="text-xs uppercase tracking-wider text-teal-300 font-bold">Final routine score</div><div class="grid grid-cols-3 gap-2 mt-2 text-center"><div><div class="text-[10px] text-slate-300">Elements</div><input name="routine-final-elements" type="number" step="0.001" class="w-full rounded bg-white text-slate-900 p-2 text-center" placeholder="—"></div><div><div class="text-[10px] text-slate-300">Artistic</div><input name="routine-final-artistic" type="number" step="0.001" class="w-full rounded bg-white text-slate-900 p-2 text-center" placeholder="—"></div><div><div class="text-[10px] text-slate-300">Penalties</div><input name="routine-final-penalties" type="number" step="0.001" class="w-full rounded bg-white text-slate-900 p-2 text-center" placeholder="—"></div></div><div class="mt-3 text-right text-sm font-extrabold">Total Routine <input name="routine-total" type="number" step="0.001" class="ml-2 w-32 rounded bg-white text-slate-900 p-2 text-right" placeholder="Official total"></div></div>' +
+                    '</div>';
+            }
+        }
+
+        function competitionRoutineElementHtml(index) {
+            return '<div class="rounded-lg border border-slate-200 p-3" data-routine-element="' + index + '">' +
+                '<div class="flex justify-between items-center mb-2"><strong class="text-xs text-teal-800">ELEMENT ' + index + '</strong><button type="button" onclick="this.closest(\\'[data-routine-element]\\').remove()" class="text-xs text-rose-600 font-bold">Remove</button></div>' +
+                '<div class="grid grid-cols-2 sm:grid-cols-4 gap-2">' +
+                '<label class="block text-[11px] font-bold text-slate-600">Type<select name="element-' + index + '-type" class="mt-1 w-full rounded-lg border border-slate-300 p-2 text-sm"><option>TRE</option><option>HYB</option><option>ACRO</option></select></label>' +
+                '<label class="block text-[11px] font-bold text-slate-600">Code / Description<input name="element-' + index + '-code" class="mt-1 w-full rounded-lg border border-slate-300 p-2 text-sm"></label>' +
+                competitionNumberInput('Declared DD','element-' + index + '-decl-dd','min="0"') +
+                competitionNumberInput('Calculated DD','element-' + index + '-calc-dd','min="0"') +
+                '</div><div class="grid grid-cols-5 gap-2 mt-2">' + [1,2,3,4,5].map(j => competitionNumberInput('J' + j,'element-' + index + '-j' + j,'min="0" max="10"')).join('') + '</div>' +
+                '<div class="grid grid-cols-3 gap-2 mt-2">' +
+                '<label class="flex items-center gap-2 text-xs font-bold text-slate-600"><input type="checkbox" name="element-' + index + '-bm"> BM (Base Mark)</label>' +
+                competitionNumberInput('Avg','element-' + index + '-avg','min="0" max="10"') +
+                competitionNumberInput('Score','element-' + index + '-score','min="0"') + '</div></div>';
+        }
+
+        let competitionRoutineElementCount = 1;
+        function addCompetitionRoutineElement() {
+            const container = document.getElementById('competition-routine-elements');
+            if (!container) return;
+            competitionRoutineElementCount += 1;
+            container.insertAdjacentHTML('beforeend', competitionRoutineElementHtml(competitionRoutineElementCount));
+        }
+
+        function collectCompetitionDetailScores(selectedAthletes) {
+            const modality = document.getElementById('competition-modality').value;
+            if (modality === 'Figures') {
+                const figuresByAthlete = {};
+                document.querySelectorAll('[data-figure-athlete]').forEach(card => {
+                    const athleteId = card.getAttribute('data-figure-athlete');
+                    const figures = [1,2,3,4].map(n => {
+                        const get = suffix => card.querySelector('[name="figure-' + n + '-' + suffix + '"]');
+                        return { order:n, name:get('name').value.trim(), code:get('code').value.trim(), dd:get('dd').value === '' ? null : Number(get('dd').value), judge_scores:[1,2,3,4,5].map(j => { const x=get('j'+j).value; return x===''?null:Number(x); }), final_score:get('score').value===''?null:Number(get('score').value) };
+                    });
+                    const totalInput = card.querySelector('[name="figures-total"]');
+                    figuresByAthlete[athleteId] = { figures, official_total: totalInput && totalInput.value !== '' ? Number(totalInput.value) : null };
+                });
+                return { schema_version:1, modality:'Figures', figures_by_athlete:figuresByAthlete };
+            }
+            const root = document.getElementById('competition-routine-scores');
+            const read = name => { const x=root.querySelector('[name="'+name+'"]'); return x && x.value!=='' ? Number(x.value) : null; };
+            const elements = Array.from(root.querySelectorAll('[data-routine-element]')).map(row => {
+                const idx=row.getAttribute('data-routine-element');
+                const val=suffix=>row.querySelector('[name="element-'+idx+'-'+suffix+'"]');
+                return { order:Number(idx), type:val('type').value, code_description:val('code').value.trim(), declared_dd:val('decl-dd').value===''?null:Number(val('decl-dd').value), calculated_dd:val('calc-dd').value===''?null:Number(val('calc-dd').value), base_mark:val('bm').checked, judge_scores:[1,2,3,4,5].map(j=>val('j'+j).value===''?null:Number(val('j'+j).value)), average:val('avg').value===''?null:Number(val('avg').value), score:val('score').value===''?null:Number(val('score').value) };
+            });
+            const artistic = ['Choreography & Musicality','Performance','Transitions'].map((label,i)=>({criterion:label,judge_scores:[1,2,3,4,5].map(j=>read('art-'+i+'-j'+j)),average:read('art-'+i+'-avg'),factor:read('art-'+i+'-factor')}));
+            return { schema_version:1, modality:'Routine', elements, elements_total:read('routine-elements-total'), artistic_impression:artistic, artistic_impression_total:read('routine-artistic-total'), penalties:{synchronization:read('penalty-synchronization'),time_limit:read('penalty-time'),pool_boundary:read('penalty-boundary'),total:read('penalty-total')}, final_breakdown:{elements:read('routine-final-elements'),artistic:read('routine-final-artistic'),penalties:read('routine-final-penalties'),total:read('routine-total')} };
+        }
+
         async function saveCompetitionResult() {
             const client = getTornadoesPortalClient();
             const selectedAthletes = Array.from(document.querySelectorAll('input[name="competition-athlete"]:checked')).map(function(input) { return input.value; });
@@ -3919,7 +4024,9 @@ const buildAssessmentChart = function(title, chartItems) {
                 return;
             }
             categoryInput.value = competitionCategory;
+            const detailedScores = collectCompetitionDetailScores(selectedAthletes);
             const payload = {
+                detailed_scores: detailedScores,
                 competition_name: document.getElementById('competition-name').value.trim(),
                 competition_date: document.getElementById('competition-date').value || null,
                 modality: document.getElementById('competition-modality').value,
