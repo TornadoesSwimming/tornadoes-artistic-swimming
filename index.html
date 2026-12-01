@@ -2719,7 +2719,7 @@ body { overflow-x: hidden; }
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label class="text-xs font-bold text-slate-600">Competition name<input id="competition-name" required class="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm" placeholder="Competition name"></label>
           <label class="text-xs font-bold text-slate-600">Competition date<input id="competition-date" type="date" class="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm"></label>
-          <label class="text-xs font-bold text-slate-600">Modality<select id="competition-modality" required onchange="renderCompetitionDetailFields()" class="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm"><option>Figures</option><option>Solo</option><option>Duet</option><option>Team</option><option>Technical Routine</option><option>Free Routine</option></select></label>
+          <label class="text-xs font-bold text-slate-600">Modality<select id="competition-modality" required onchange="renderCompetitionDetailFields()" class="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm"><option>Figures</option><option>TRE</option><option>Solo</option><option>Duet</option><option>Team</option><option>Technical Routine</option><option>Free Routine</option></select></label>
           <label class="text-xs font-bold text-slate-600">Category<input id="competition-category" class="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm" placeholder="e.g. Youth 13–15"></label>
           <label class="text-xs font-bold text-slate-600">Event / routine name<input id="competition-event-name" class="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm" placeholder="Optional"></label>
           <label class="text-xs font-bold text-slate-600">Official score<input id="competition-score" type="number" step="0.001" class="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm" placeholder="Official score"></label>
@@ -3945,7 +3945,7 @@ const buildAssessmentChart = function(title, chartItems) {
             routineBox.classList.toggle('hidden', modality === 'Figures');
             if (modality === 'Figures') {
                 const athletes = Array.from(document.querySelectorAll('input[name="competition-athlete"]'));
-                const selected = athletes.filter(x => x.checked);
+                const selected = athletes.filter(x => x.checked).slice(0, 1);
                 figureBox.innerHTML = selected.length ? selected.map(input => {
                     const athlete = portalActiveAthletes.find(a => a.id === input.value);
                     return '<div class="rounded-xl bg-slate-50 border border-slate-200 p-3" data-figure-athlete="' + portalEscape(input.value) + '">' +
@@ -3962,7 +3962,16 @@ const buildAssessmentChart = function(title, chartItems) {
                             '</div></div>').join('') +
                         '<div class="text-right text-sm font-extrabold text-teal-800">Official Figures Total: <input name="figures-total" type="number" step="0.001" min="0" class="ml-2 w-28 rounded-lg border border-slate-300 p-2 text-right" placeholder="—"></div>' +
                     '</div>';
-                }).join('') : '<p class="text-sm text-slate-500">Select the participating athletes above to enter each athlete’s four figure scores.</p>';
+                }).join('') : '<p class="text-sm text-slate-500">Select one athlete above. Enter and save her figures, then select the next athlete.</p>';
+             } else if (modality === 'TRE') {
+                const selected = Array.from(document.querySelectorAll('input[name="competition-athlete"]:checked')).slice(0,1);
+                const athlete = selected.length ? portalActiveAthletes.find(a => a.id === selected[0].value) : null;
+                routineBox.innerHTML = '<div class="space-y-3">' +
+                    '<div class="rounded-lg bg-teal-50 p-3 text-sm font-bold text-teal-900">TRE · Technical Required Elements · Five required elements for Juniors. Enter one athlete at a time.</div>' +
+                    (athlete ? '<div class="font-bold text-sm">'+portalEscape(athlete.full_name)+'</div>' : '<p class="text-sm text-slate-500">Select one Junior athlete above.</p>') +
+                    '<div id="competition-tre-elements" class="space-y-3">' + [1,2,3,4,5].map(n => competitionRoutineElementHtml(n)).join('') + '</div>' +
+                    '<div class="text-right text-sm font-extrabold">TRE Total <input name="tre-total" type="number" step="0.001" min="0" class="ml-2 w-28 rounded border border-slate-300 p-2 text-right" placeholder="Official total"></div>' +
+                    '</div>';
             } else {
                 routineBox.innerHTML = '<div class="space-y-3">' +
                     '<div class="grid grid-cols-2 gap-2"><label class="block text-[11px] font-bold text-slate-600">Draw number<input name="routine-draw" class="mt-1 w-full rounded-lg border border-slate-300 p-2 text-sm" placeholder="Draw"></label><label class="block text-[11px] font-bold text-slate-600">Code / Club<input name="routine-club-code" class="mt-1 w-full rounded-lg border border-slate-300 p-2 text-sm" placeholder="e.g. TORN"></label></div>' +
@@ -4021,6 +4030,14 @@ const buildAssessmentChart = function(title, chartItems) {
                 return { schema_version:1, modality:'Figures', figures_by_athlete:figuresByAthlete };
             }
             const root = document.getElementById('competition-routine-scores');
+            if (modality === 'TRE') {
+                const rows = Array.from(root.querySelectorAll('[data-routine-element]')).map(row => {
+                    const idx=row.getAttribute('data-routine-element'); const val=suffix=>row.querySelector('[name="element-'+idx+'-'+suffix+'"]');
+                    return {order:Number(idx),type:val('type').value,code_description:val('code').value.trim(),declared_dd:val('decl-dd').value===''?null:Number(val('decl-dd').value),calculated_dd:val('calc-dd').value===''?null:Number(val('calc-dd').value),base_mark:val('bm').checked,judge_scores:[1,2,3,4,5].map(j=>val('j'+j).value===''?null:Number(val('j'+j).value)),average:val('avg').value===''?null:Number(val('avg').value),score:val('score').value===''?null:Number(val('score').value)};
+                });
+                const total=root.querySelector('[name="tre-total"]');
+                return {schema_version:1,modality:'TRE',elements:rows,elements_total:total&&total.value!==''?Number(total.value):null};
+            }
             const read = name => { const x=root.querySelector('[name="'+name+'"]'); return x && x.value!=='' ? Number(x.value) : null; };
             const elements = Array.from(root.querySelectorAll('[data-routine-element]')).map(row => {
                 const idx=row.getAttribute('data-routine-element');
@@ -4031,11 +4048,16 @@ const buildAssessmentChart = function(title, chartItems) {
             return { schema_version:1, modality:'Routine', routine_header:{draw:root.querySelector('[name="routine-draw"]').value.trim()||null,club_code:root.querySelector('[name="routine-club-code"]').value.trim()||null}, elements, elements_total:read('routine-elements-total'), artistic_impression:artistic, artistic_impression_total:read('routine-artistic-total'), penalties:{synchronization:read('penalty-synchronization'),time_limit:read('penalty-time'),pool_boundary:read('penalty-boundary'),total:read('penalty-total')}, final_breakdown:{elements:read('routine-final-elements'),artistic:read('routine-final-artistic'),penalties:read('routine-final-penalties'),total:read('routine-total')} };
         }
 
+        async function selectedRecordsIsJunior(ids) { return portalActiveAthletes.filter(a=>ids.includes(a.id)).every(a=>/junior/i.test(getAthleteCompetitionCategory(a))); }
+
         async function saveCompetitionResult() {
             const client = getTornadoesPortalClient();
             const selectedAthletes = Array.from(document.querySelectorAll('input[name="competition-athlete"]:checked')).map(function(input) { return input.value; });
             const status = document.getElementById('competition-save-status');
-            if (!selectedAthletes.length) { status.textContent = 'Select at least one athlete.'; return; }
+            if (!selectedAthletes.length) { status.textContent = 'Select an athlete.'; return; }
+            const selectedModality = document.getElementById('competition-modality').value;
+            if (['Figures','TRE'].includes(selectedModality) && selectedAthletes.length !== 1) { status.textContent = 'For Figures and TRE, select and save one athlete at a time.'; return; }
+            if (selectedModality === 'TRE' && !selectedRecordsIsJunior(selectedAthletes)) { status.textContent = 'TRE is currently configured for Juniors only.'; return; }
             const selectedRecords = portalActiveAthletes.filter(function(a) { return selectedAthletes.includes(a.id); });
             const selectedCategories = Array.from(new Set(selectedRecords.map(getAthleteCompetitionCategory)));
             if (selectedCategories.length !== 1) {
