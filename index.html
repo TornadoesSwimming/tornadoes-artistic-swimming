@@ -3849,13 +3849,13 @@ const buildAssessmentChart = function(title, chartItems) {
                 const eventIds = (participantResult.data || []).map(function(row) { return row.event_id; });
                 if (eventIds.length) {
                     const eventResult = await client.from('artistic_competition_events')
-                        .select('competition_name,competition_date,modality,category,event_name,official_score,placement,medal,detailed_scores')
+                        .select('id,competition_name,competition_date,modality,category,event_name,official_score,placement,medal,detailed_scores,is_published')
                         .in('id', eventIds)
                         .order('competition_date', { ascending: false });
                     if (eventResult.error) throw eventResult.error;
                     html += '<div class="p-5 border-t border-slate-200"><h4 class="font-extrabold text-slate-900 mb-3"><i class="fas fa-trophy text-amber-500 mr-2"></i>Official Competition Results</h4>';
                     for (const event of (eventResult.data || [])) {
-                        html += '<div class="rounded-xl border border-slate-200 p-3 mb-2"><div class="flex flex-wrap justify-between gap-2"><strong class="text-sm text-slate-900">' + portalEscape(event.competition_name) + '</strong><span class="text-xs text-slate-500">' + portalEscape(event.competition_date || '') + '</span></div>';
+                        html += '<div class="rounded-xl border border-slate-200 p-3 mb-2"><div class="flex flex-wrap justify-between items-start gap-2"><div><strong class="text-sm text-slate-900">' + portalEscape(event.competition_name) + '</strong><div class="text-xs text-slate-500">' + portalEscape(event.competition_date || '') + '</div></div>' + (isStaff ? '<div class="flex flex-wrap gap-2"><button type="button" onclick="editCompetitionResult(\'' + portalEscape(event.id) + '\')" class="rounded-lg border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-bold text-teal-800 hover:bg-teal-100">Edit result</button><button type="button" onclick="deleteCompetitionResult(\'' + portalEscape(event.id) + '\')" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100">Delete result</button></div>' : '') + '</div>';
                         html += '<div class="text-xs text-slate-600 mt-1">' + portalEscape(event.modality) + (event.category ? ' · ' + portalEscape(event.category) : '') + (event.event_name ? ' · ' + portalEscape(event.event_name) : '') + '</div>';
                         html += renderCompetitionDetailForAthlete(event, athlete.id);
                         html += '<div class="flex flex-wrap gap-3 text-xs font-bold text-teal-800 mt-2">';
@@ -3999,6 +3999,146 @@ const buildAssessmentChart = function(title, chartItems) {
                 out += '<div class="text-right text-xs font-extrabold">Artistic Impression Total: '+safe(detail.artistic_impression_total)+'</div><div class="text-xs font-bold text-slate-800 mt-3">Penalties</div><div class="text-[11px] text-slate-600">Synchronization: '+safe(detail.penalties && detail.penalties.synchronization)+' · Time: '+safe(detail.penalties && detail.penalties.time_limit)+' · Pool / Boundary: '+safe(detail.penalties && detail.penalties.pool_boundary)+' · Total: '+safe(detail.penalties && detail.penalties.total)+'</div><div class="text-right text-sm font-extrabold text-teal-900 mt-2">Total Routine: '+safe(detail.final_breakdown && detail.final_breakdown.total)+'</div>';
             }
             return out + '</div>';
+        }
+
+        async function verifyCompetitionStaff(client) {
+            const userResult = await client.auth.getUser();
+            if (userResult.error) throw userResult.error;
+            const user = userResult.data && userResult.data.user;
+            if (!user) throw new Error('Please sign in again before managing results.');
+            const staffResult = await client.from('artistic_portal_staff')
+                .select('role')
+                .eq('user_id', user.id)
+                .eq('is_active', true)
+                .maybeSingle();
+            if (staffResult.error) throw staffResult.error;
+            if (!staffResult.data || !['admin', 'coach'].includes(staffResult.data.role)) {
+                throw new Error('Only authorised Tornadoes staff can manage official results.');
+            }
+            return user;
+        }
+
+        async function editCompetitionResult(eventId) {
+            if (!eventId) return;
+            const client = getTornadoesPortalClient();
+            const status = document.getElementById('athlete-portal-status');
+            try {
+                const sessionResult = await client.auth.getSession();
+                if (sessionResult.error) throw sessionResult.error;
+                const session = sessionResult.data && sessionResult.data.session;
+                if (!session) throw new Error('Please sign in again before editing a result.');
+                await verifyCompetitionStaff(client);
+
+                const result = await client.from('artistic_competition_events')
+                    .select('id,competition_name,competition_date,modality,category,event_name,official_score,placement,medal,is_published,detailed_scores')
+                    .eq('id', eventId)
+                    .single();
+                if (result.error) throw result.error;
+                const event = result.data;
+                const modal = document.createElement('div');
+                modal.id = 'competition-result-editor';
+                modal.className = 'fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/70 p-3';
+                const value = function(v) { return portalEscape(v == null ? '' : v); };
+                const modalities = ['Figures','TRE','Solo','Duet','Team','Technical Routine','Free Routine'];
+                modal.innerHTML = '<div class="w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-2xl bg-white shadow-2xl"><div class="sticky top-0 flex items-center justify-between gap-3 bg-slate-900 p-4 text-white"><div><h3 class="font-extrabold text-lg">Edit official competition result</h3><p class="text-xs text-slate-300">Changes are saved to the existing result and its linked athletes.</p></div><button type="button" data-close-editor class="rounded-lg px-3 py-2 text-sm font-bold hover:bg-white/10">Close</button></div><form id="competition-result-edit-form" class="space-y-4 p-5"><div class="grid gap-3 sm:grid-cols-2"><label class="text-xs font-bold text-slate-600">Competition name<input name="competition_name" required value="' + value(event.competition_name) + '" class="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm font-normal"></label><label class="text-xs font-bold text-slate-600">Competition date<input name="competition_date" type="date" value="' + value(event.competition_date) + '" class="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm font-normal"></label><label class="text-xs font-bold text-slate-600">Modality<select name="modality" class="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm font-normal">' + modalities.map(function(m) { return '<option value="' + value(m) + '"' + (event.modality === m ? ' selected' : '') + '>' + value(m) + '</option>'; }).join('') + '</select></label><label class="text-xs font-bold text-slate-600">Category<input name="category" value="' + value(event.category) + '" class="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm font-normal"></label><label class="text-xs font-bold text-slate-600">Event / routine name<input name="event_name" value="' + value(event.event_name) + '" class="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm font-normal"></label><label class="text-xs font-bold text-slate-600">Official score<input name="official_score" type="number" min="0" step="0.001" value="' + value(event.official_score) + '" class="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm font-normal"></label><label class="text-xs font-bold text-slate-600">Placement<input name="placement" value="' + value(event.placement) + '" placeholder="e.g. 2nd" class="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm font-normal"></label><label class="text-xs font-bold text-slate-600">Medal<select name="medal" class="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm font-normal"><option value="">No medal</option><option value="Gold"' + (event.medal === 'Gold' ? ' selected' : '') + '>Gold</option><option value="Silver"' + (event.medal === 'Silver' ? ' selected' : '') + '>Silver</option><option value="Bronze"' + (event.medal === 'Bronze' ? ' selected' : '') + '>Bronze</option></select></label></div><label class="flex items-center gap-2 text-sm font-semibold text-slate-700"><input type="checkbox" name="is_published"' + (event.is_published ? ' checked' : '') + '> Publish this result to linked parents</label><details class="rounded-xl border border-amber-200 bg-amber-50 p-3"><summary class="cursor-pointer text-sm font-bold text-amber-900">Advanced: edit detailed scoring data</summary><p class="mt-2 text-xs text-amber-900">Only change this JSON if you need to correct the judge-by-judge breakdown. Keep the existing structure for Figures, TRE or Routine.</p><textarea name="detailed_scores" rows="14" spellcheck="false" class="mt-3 w-full rounded-lg border border-amber-300 bg-white p-3 font-mono text-xs text-slate-800">' + value(JSON.stringify(event.detailed_scores || null, null, 2)) + '</textarea></details><div class="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-4"><button type="submit" class="rounded-lg bg-teal-700 px-5 py-2.5 text-sm font-bold text-white">Save changes</button><button type="button" data-close-editor class="rounded-lg bg-slate-100 px-5 py-2.5 text-sm font-bold text-slate-700">Cancel</button><span class="text-xs text-slate-500" data-edit-status role="status"></span></div></form></div>';
+                document.body.appendChild(modal);
+                modal.querySelectorAll('[data-close-editor]').forEach(function(button) {
+                    button.addEventListener('click', function() { modal.remove(); });
+                });
+                modal.querySelector('#competition-result-edit-form').addEventListener('submit', async function(e) {
+                    e.preventDefault();
+                    const form = e.currentTarget;
+                    const saveStatus = form.querySelector('[data-edit-status]');
+                    const saveButton = form.querySelector('button[type="submit"]');
+                    saveButton.disabled = true;
+                    saveStatus.textContent = 'Saving changes…';
+                    try {
+                        const rawDetails = form.elements.detailed_scores.value.trim();
+                        let detailedScores = null;
+                        if (rawDetails) {
+                            detailedScores = JSON.parse(rawDetails);
+                            if (detailedScores !== null && (typeof detailedScores !== 'object' || Array.isArray(detailedScores))) {
+                                throw new Error('Detailed scoring must be a JSON object or null.');
+                            }
+                        }
+                        const scoreText = form.elements.official_score.value.trim();
+                        const payload = {
+                            competition_name: form.elements.competition_name.value.trim(),
+                            competition_date: form.elements.competition_date.value || null,
+                            modality: form.elements.modality.value,
+                            category: form.elements.category.value.trim() || null,
+                            event_name: form.elements.event_name.value.trim() || null,
+                            official_score: scoreText === '' ? null : Number(scoreText),
+                            placement: form.elements.placement.value.trim() || null,
+                            medal: form.elements.medal.value || null,
+                            is_published: form.elements.is_published.checked,
+                            detailed_scores: detailedScores
+                        };
+                        if (!payload.competition_name) throw new Error('Competition name is required.');
+                        if (payload.official_score !== null && (!Number.isFinite(payload.official_score) || payload.official_score < 0)) {
+                            throw new Error('Enter a valid non-negative official score.');
+                        }
+                        const update = await client.from('artistic_competition_events')
+                            .update(payload)
+                            .eq('id', eventId)
+                            .select('id');
+                        if (update.error) throw update.error;
+                        if (!update.data || update.data.length !== 1) throw new Error('No result was updated. Check your staff permissions and try again.');
+                        saveStatus.textContent = 'Saved. Refreshing athlete profiles…';
+                        modal.remove();
+                        if (status) {
+                            status.classList.remove('hidden');
+                            status.textContent = 'Competition result updated successfully.';
+                        }
+                        const refreshed = await loadAthletePortal(session, true);
+                        if (!refreshed && status) status.textContent = 'Result updated successfully. Athlete profiles could not refresh; use Retry loading records.';
+                    } catch (error) {
+                        saveStatus.textContent = error && error.message ? error.message : 'Could not save the changes.';
+                        saveButton.disabled = false;
+                    }
+                });
+            } catch (error) {
+                if (status) {
+                    status.classList.remove('hidden');
+                    status.textContent = error && error.message ? error.message : 'Could not open the result editor.';
+                }
+            }
+        }
+
+        async function deleteCompetitionResult(eventId) {
+            if (!eventId) return;
+            if (!window.confirm('Delete this official competition result and all its athlete links? This cannot be undone.')) return;
+            const client = getTornadoesPortalClient();
+            const status = document.getElementById('athlete-portal-status');
+            try {
+                const sessionResult = await client.auth.getSession();
+                if (sessionResult.error) throw sessionResult.error;
+                const session = sessionResult.data && sessionResult.data.session;
+                if (!session) throw new Error('Please sign in again before deleting a result.');
+                await verifyCompetitionStaff(client);
+
+                // The participant foreign key is ON DELETE CASCADE, so linked athlete
+                // rows are removed in the same database operation as the event.
+                const removed = await client.from('artistic_competition_events')
+                    .delete()
+                    .eq('id', eventId)
+                    .select('id');
+                if (removed.error) throw removed.error;
+                if (!removed.data || removed.data.length !== 1) {
+                    throw new Error('The result was not deleted. Check staff permissions and try again.');
+                }
+                if (status) {
+                    status.classList.remove('hidden');
+                    status.textContent = 'Official competition result deleted successfully.';
+                }
+                const refreshed = await loadAthletePortal(session, true);
+                if (!refreshed && status) status.textContent = 'Result deleted successfully. Athlete profiles could not refresh; use Retry loading records.';
+            } catch (error) {
+                if (status) {
+                    status.classList.remove('hidden');
+                    status.textContent = error && error.message ? error.message : 'Could not delete the competition result.';
+                }
+            }
         }
 
         function competitionNumberInput(label, name, attrs) {
