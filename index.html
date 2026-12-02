@@ -3006,6 +3006,8 @@ body { overflow-x: hidden; }
         let athletePortalLoadUserId = null;
         let athletePortalLoadedUserId = null;
         let competitionSaveInProgress = false;
+        let editingCompetitionEventId = null;
+        let editingCompetitionFormHome = null;
 
         function getTornadoesPortalClient() {
             if (!window.supabase || !window.supabase.createClient) {
@@ -4094,6 +4096,103 @@ const buildAssessmentChart = function(title, chartItems) {
             }
         }
 
+        function closeCompetitionResultEditor() {
+            const modal = document.getElementById('competition-result-editor');
+            const form = document.getElementById('competition-entry-form');
+            if (form && editingCompetitionFormHome && editingCompetitionFormHome.marker && editingCompetitionFormHome.marker.parentNode) {
+                editingCompetitionFormHome.marker.parentNode.insertBefore(form, editingCompetitionFormHome.marker);
+                editingCompetitionFormHome.marker.remove();
+            }
+            if (modal) modal.remove();
+            editingCompetitionEventId = null;
+            editingCompetitionFormHome = null;
+            const submit = document.querySelector('#competition-entry-form button[type="submit"]');
+            if (submit) submit.textContent = 'Save official result';
+            const status = document.getElementById('competition-save-status');
+            if (status) status.textContent = '';
+        }
+
+        function setCompetitionEditorValue(root, name, value) {
+            const field = root.querySelector('[name="' + name + '"]');
+            if (!field) return;
+            if (field.type === 'checkbox') field.checked = Boolean(value);
+            else field.value = value == null ? '' : String(value);
+        }
+
+        function hydrateCompetitionDetailEditor(modality, detail, athleteIds) {
+            const root = document.getElementById('competition-routine-scores');
+            const figureRoot = document.getElementById('competition-figure-athlete-scores');
+            if (!detail) return;
+            if (modality === 'Figures') {
+                const athleteId = athleteIds[0];
+                const athleteDetail = detail.figures_by_athlete && detail.figures_by_athlete[athleteId];
+                const card = figureRoot && figureRoot.querySelector('[data-figure-athlete]');
+                if (!athleteDetail || !card) return;
+                (athleteDetail.figures || []).forEach((figure, index) => {
+                    const n = index + 1;
+                    setCompetitionEditorValue(card, 'figure-' + n + '-name', figure.name);
+                    setCompetitionEditorValue(card, 'figure-' + n + '-code', figure.code);
+                    setCompetitionEditorValue(card, 'figure-' + n + '-dd', figure.dd);
+                    setCompetitionEditorValue(card, 'figure-' + n + '-score', figure.final_score);
+                    (figure.judge_scores || []).forEach((score, j) => setCompetitionEditorValue(card, 'figure-' + n + '-j' + (j + 1), score));
+                });
+                setCompetitionEditorValue(card, 'figures-total', athleteDetail.official_total);
+                return;
+            }
+
+            let elements = detail.elements || [];
+            if (modality !== 'TRE' && root && elements.length > 1) {
+                competitionRoutineElementCount = 1;
+                for (let i = 1; i < elements.length; i++) addCompetitionRoutineElement();
+            }
+            elements.forEach((element, index) => {
+                const n = index + 1;
+                const row = root && root.querySelector('[data-routine-element="' + n + '"]');
+                if (!row) return;
+                const set = (suffix, value) => {
+                    const field = row.querySelector('[name="element-' + n + '-' + suffix + '"]');
+                    if (!field) return;
+                    if (field.type === 'checkbox') field.checked = Boolean(value);
+                    else field.value = value == null ? '' : String(value);
+                };
+                set('type', element.type);
+                set('code', element.code_description);
+                set('decl-dd', element.declared_dd);
+                set('calc-dd', element.calculated_dd);
+                set('bm', element.base_mark);
+                (element.judge_scores || []).forEach((score, j) => set('j' + (j + 1), score));
+                set('avg', element.average);
+                set('score', element.score);
+            });
+
+            if (modality === 'TRE') {
+                setCompetitionEditorValue(root, 'tre-total', detail.elements_total);
+                return;
+            }
+
+            const header = detail.routine_header || {};
+            setCompetitionEditorValue(root, 'routine-draw', header.draw);
+            setCompetitionEditorValue(root, 'routine-club-code', header.club_code);
+            setCompetitionEditorValue(root, 'routine-elements-total', detail.elements_total);
+            (detail.artistic_impression || []).forEach((row, index) => {
+                (row.judge_scores || []).forEach((score, j) => setCompetitionEditorValue(root, 'art-' + index + '-j' + (j + 1), score));
+                setCompetitionEditorValue(root, 'art-' + index + '-avg', row.average);
+                setCompetitionEditorValue(root, 'art-' + index + '-factor', row.factor);
+                setCompetitionEditorValue(root, 'art-' + index + '-score', row.score);
+            });
+            setCompetitionEditorValue(root, 'routine-artistic-total', detail.artistic_impression_total);
+            const penalties = detail.penalties || {};
+            setCompetitionEditorValue(root, 'penalty-synchronization', penalties.synchronization);
+            setCompetitionEditorValue(root, 'penalty-time', penalties.time_limit);
+            setCompetitionEditorValue(root, 'penalty-boundary', penalties.pool_boundary);
+            setCompetitionEditorValue(root, 'penalty-total', penalties.total);
+            const final = detail.final_breakdown || {};
+            setCompetitionEditorValue(root, 'routine-final-elements', final.elements);
+            setCompetitionEditorValue(root, 'routine-final-artistic', final.artistic);
+            setCompetitionEditorValue(root, 'routine-final-penalties', final.penalties);
+            setCompetitionEditorValue(root, 'routine-total', final.total);
+        }
+
         async function editCompetitionResult(eventId) {
             if (!eventId) return;
             const client = getTornadoesPortalClient();
@@ -4107,76 +4206,58 @@ const buildAssessmentChart = function(title, chartItems) {
 
                 const result = await client.from('artistic_competition_events')
                     .select('id,competition_name,competition_date,modality,category,event_name,official_score,placement,medal,is_published,detailed_scores')
-                    .eq('id', eventId)
-                    .single();
+                    .eq('id', eventId).single();
                 if (result.error) throw result.error;
                 const event = result.data;
+                const participants = await client.from('artistic_competition_participants')
+                    .select('athlete_id').eq('event_id', eventId);
+                if (participants.error) throw participants.error;
+                const athleteIds = (participants.data || []).map(row => row.athlete_id);
+
+                const form = document.getElementById('competition-entry-form');
+                const home = form && form.parentNode;
+                if (!form || !home) throw new Error('The full competition entry form is not available. Reload the Hub and try again.');
+                if (!portalActiveAthletes || !portalActiveAthletes.length) throw new Error('Athlete records have not finished loading. Use Retry loading records, then edit again.');
+
+                const marker = document.createComment('competition-entry-form-home');
+                home.insertBefore(marker, form);
+                editingCompetitionFormHome = { marker: marker };
+                editingCompetitionEventId = eventId;
+
                 const modal = document.createElement('div');
                 modal.id = 'competition-result-editor';
-                modal.className = 'fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/70 p-3';
-                const value = function(v) { return portalEscape(v == null ? '' : v); };
-                const modalities = ['Figures','TRE','Solo','Duet','Team','Technical Routine','Free Routine'];
-                modal.innerHTML = '<div class="w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-2xl bg-white shadow-2xl"><div class="sticky top-0 flex items-center justify-between gap-3 bg-slate-900 p-4 text-white"><div><h3 class="font-extrabold text-lg">Edit official competition result</h3><p class="text-xs text-slate-300">Changes are saved to the existing result and its linked athletes.</p></div><button type="button" data-close-editor class="rounded-lg px-3 py-2 text-sm font-bold hover:bg-white/10">Close</button></div><form id="competition-result-edit-form" class="space-y-4 p-5"><div class="grid gap-3 sm:grid-cols-2"><label class="text-xs font-bold text-slate-600">Competition name<input name="competition_name" required value="' + value(event.competition_name) + '" class="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm font-normal"></label><label class="text-xs font-bold text-slate-600">Competition date<input name="competition_date" type="date" value="' + value(event.competition_date) + '" class="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm font-normal"></label><label class="text-xs font-bold text-slate-600">Modality<select name="modality" class="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm font-normal">' + modalities.map(function(m) { return '<option value="' + value(m) + '"' + (event.modality === m ? ' selected' : '') + '>' + value(m) + '</option>'; }).join('') + '</select></label><label class="text-xs font-bold text-slate-600">Category<input name="category" value="' + value(event.category) + '" class="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm font-normal"></label><label class="text-xs font-bold text-slate-600">Event / routine name<input name="event_name" value="' + value(event.event_name) + '" class="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm font-normal"></label><label class="text-xs font-bold text-slate-600">Official score<input name="official_score" type="number" min="0" step="0.001" value="' + value(event.official_score) + '" class="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm font-normal"></label><label class="text-xs font-bold text-slate-600">Placement<input name="placement" value="' + value(event.placement) + '" placeholder="e.g. 2nd" class="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm font-normal"></label><label class="text-xs font-bold text-slate-600">Medal<select name="medal" class="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm font-normal"><option value="">No medal</option><option value="Gold"' + (event.medal === 'Gold' ? ' selected' : '') + '>Gold</option><option value="Silver"' + (event.medal === 'Silver' ? ' selected' : '') + '>Silver</option><option value="Bronze"' + (event.medal === 'Bronze' ? ' selected' : '') + '>Bronze</option></select></label></div><label class="flex items-center gap-2 text-sm font-semibold text-slate-700"><input type="checkbox" name="is_published"' + (event.is_published ? ' checked' : '') + '> Publish this result to linked parents</label><details class="rounded-xl border border-amber-200 bg-amber-50 p-3"><summary class="cursor-pointer text-sm font-bold text-amber-900">Advanced: edit detailed scoring data</summary><p class="mt-2 text-xs text-amber-900">Only change this JSON if you need to correct the judge-by-judge breakdown. Keep the existing structure for Figures, TRE or Routine.</p><textarea name="detailed_scores" rows="14" spellcheck="false" class="mt-3 w-full rounded-lg border border-amber-300 bg-white p-3 font-mono text-xs text-slate-800">' + value(JSON.stringify(event.detailed_scores || null, null, 2)) + '</textarea></details><div class="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-4"><button type="submit" class="rounded-lg bg-teal-700 px-5 py-2.5 text-sm font-bold text-white">Save changes</button><button type="button" data-close-editor class="rounded-lg bg-slate-100 px-5 py-2.5 text-sm font-bold text-slate-700">Cancel</button><span class="text-xs text-slate-500" data-edit-status role="status"></span></div></form></div>';
+                modal.className = 'fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-slate-950/70 p-3 sm:p-6';
+                modal.innerHTML = '<div class="w-full max-w-6xl my-3 overflow-hidden rounded-2xl bg-white shadow-2xl"><div class="sticky top-0 z-10 flex items-center justify-between gap-3 bg-slate-900 p-4 text-white"><div><div class="text-xs font-bold uppercase tracking-widest text-teal-300">Administrator only · Edit existing record</div><h3 class="font-extrabold text-lg">Edit official competition result</h3><p class="text-xs text-slate-300">This form edits the saved result. It will not create a duplicate.</p></div><button type="button" data-close-editor class="rounded-lg bg-white/10 px-4 py-2 text-sm font-bold hover:bg-white/20">Close</button></div><div id="competition-result-editor-form-host"></div></div>';
                 document.body.appendChild(modal);
-                modal.querySelectorAll('[data-close-editor]').forEach(function(button) {
-                    button.addEventListener('click', function() { modal.remove(); });
+                modal.querySelector('[data-close-editor]').addEventListener('click', closeCompetitionResultEditor);
+                modal.addEventListener('click', function(e) { if (e.target === modal) closeCompetitionResultEditor(); });
+                modal.querySelector('#competition-result-editor-form-host').appendChild(form);
+
+                document.getElementById('competition-name').value = event.competition_name || '';
+                document.getElementById('competition-date').value = event.competition_date || '';
+                document.getElementById('competition-modality').value = event.modality || 'Figures';
+                document.getElementById('competition-category').value = event.category || '';
+                document.getElementById('competition-event-name').value = event.event_name || '';
+                document.getElementById('competition-score').value = event.official_score == null ? '' : event.official_score;
+                document.getElementById('competition-placement').value = event.placement || '';
+                document.getElementById('competition-medal').value = event.medal || '';
+                document.getElementById('competition-publish').checked = Boolean(event.is_published);
+
+                document.querySelectorAll('input[name="competition-athlete"]').forEach(function(input) {
+                    input.checked = athleteIds.includes(input.value);
                 });
-                modal.querySelector('#competition-result-edit-form').addEventListener('submit', async function(e) {
-                    e.preventDefault();
-                    const form = e.currentTarget;
-                    const saveStatus = form.querySelector('[data-edit-status]');
-                    const saveButton = form.querySelector('button[type="submit"]');
-                    saveButton.disabled = true;
-                    saveStatus.textContent = 'Saving changes…';
-                    try {
-                        const rawDetails = form.elements.detailed_scores.value.trim();
-                        let detailedScores = null;
-                        if (rawDetails) {
-                            detailedScores = JSON.parse(rawDetails);
-                            if (detailedScores !== null && (typeof detailedScores !== 'object' || Array.isArray(detailedScores))) {
-                                throw new Error('Detailed scoring must be a JSON object or null.');
-                            }
-                        }
-                        const scoreText = form.elements.official_score.value.trim();
-                        const payload = {
-                            competition_name: form.elements.competition_name.value.trim(),
-                            competition_date: form.elements.competition_date.value || null,
-                            modality: form.elements.modality.value,
-                            category: form.elements.category.value.trim() || null,
-                            event_name: form.elements.event_name.value.trim() || null,
-                            official_score: scoreText === '' ? null : Number(scoreText),
-                            placement: form.elements.placement.value.trim() || null,
-                            medal: form.elements.medal.value || null,
-                            is_published: form.elements.is_published.checked,
-                            detailed_scores: detailedScores
-                        };
-                        if (!payload.competition_name) throw new Error('Competition name is required.');
-                        if (payload.official_score !== null && (!Number.isFinite(payload.official_score) || payload.official_score < 0)) {
-                            throw new Error('Enter a valid non-negative official score.');
-                        }
-                        const update = await client.from('artistic_competition_events')
-                            .update(payload)
-                            .eq('id', eventId)
-                            .select('id');
-                        if (update.error) throw update.error;
-                        if (!update.data || update.data.length !== 1) throw new Error('No result was updated. Check your staff permissions and try again.');
-                        saveStatus.textContent = 'Saved. Refreshing athlete profiles…';
-                        modal.remove();
-                        if (status) {
-                            status.classList.remove('hidden');
-                            status.textContent = 'Competition result updated successfully.';
-                        }
-                        const refreshed = await loadAthletePortal(session, true);
-                        if (!refreshed && status) status.textContent = 'Result updated successfully. Athlete profiles could not refresh; use Retry loading records.';
-                    } catch (error) {
-                        saveStatus.textContent = error && error.message ? error.message : 'Could not save the changes.';
-                        saveButton.disabled = false;
-                    }
-                });
+                renderCompetitionDetailFields();
+                hydrateCompetitionDetailEditor(event.modality, event.detailed_scores, athleteIds);
+                const saveButton = form.querySelector('button[type="submit"]');
+                if (saveButton) saveButton.textContent = 'Save changes';
+                const saveStatus = document.getElementById('competition-save-status');
+                if (saveStatus) saveStatus.textContent = 'Editing saved result: ' + (event.competition_name || 'Competition');
+                form.scrollIntoView({ behavior: 'instant', block: 'start' });
             } catch (error) {
+                closeCompetitionResultEditor();
                 if (status) {
                     status.classList.remove('hidden');
-                    status.textContent = error && error.message ? error.message : 'Could not open the result editor.';
+                    status.textContent = error && error.message ? error.message : 'Could not open the full result editor.';
                 }
             }
         }
@@ -4342,7 +4423,7 @@ const buildAssessmentChart = function(title, chartItems) {
 
             const client = getTornadoesPortalClient();
             const selectedAthletes = Array.from(document.querySelectorAll('input[name="competition-athlete"]:checked')).map(function(input) { return input.value; });
-            if (!selectedAthletes.length) { status.textContent = 'Select an athlete.'; return; }
+            if (!selectedAthletes.length && !editingCompetitionEventId) { status.textContent = 'Select an athlete.'; return; }
 
             const selectedModality = document.getElementById('competition-modality').value;
             if (['Figures','TRE'].includes(selectedModality) && selectedAthletes.length !== 1) { status.textContent = 'For Figures and TRE, select and save one athlete at a time.'; return; }
@@ -4350,14 +4431,14 @@ const buildAssessmentChart = function(title, chartItems) {
 
             const selectedRecords = portalActiveAthletes.filter(function(a) { return selectedAthletes.includes(a.id); });
             const selectedCategories = Array.from(new Set(selectedRecords.map(getAthleteCompetitionCategory)));
-            if (selectedCategories.length !== 1) {
+            if (selectedCategories.length > 1) {
                 status.textContent = 'Please save separate competition results for each category. Selected athletes belong to: ' + selectedCategories.join(', ') + '.';
                 return;
             }
 
-            const competitionCategory = selectedCategories[0];
+            const competitionCategory = selectedCategories[0] || '';
             const categoryInput = document.getElementById('competition-category');
-            if (categoryInput.value.trim() && normalizeAthleteCategory(categoryInput.value) !== normalizeAthleteCategory(competitionCategory)) {
+            if (competitionCategory && categoryInput.value.trim() && normalizeAthleteCategory(categoryInput.value) !== normalizeAthleteCategory(competitionCategory)) {
                 status.textContent = 'The selected athletes are in ' + competitionCategory + '. Please correct the competition category before saving.';
                 return;
             }
@@ -4378,7 +4459,7 @@ const buildAssessmentChart = function(title, chartItems) {
                     competition_name: document.getElementById('competition-name').value.trim(),
                     competition_date: document.getElementById('competition-date').value || null,
                     modality: selectedModality,
-                    category: competitionCategory,
+                    category: competitionCategory || categoryInput.value.trim() || null,
                     event_name: document.getElementById('competition-event-name').value.trim() || null,
                     official_score: document.getElementById('competition-score').value === '' ? null : Number(document.getElementById('competition-score').value),
                     placement: document.getElementById('competition-placement').value.trim() || null,
@@ -4386,18 +4467,29 @@ const buildAssessmentChart = function(title, chartItems) {
                     is_published: document.getElementById('competition-publish').checked
                 };
 
-                const saved = await client.rpc('save_artistic_competition_result', {
-                    p_event: payload,
-                    p_athlete_ids: selectedAthletes
-                });
-                if (saved.error) throw saved.error;
-                if (!saved.data) throw new Error('The database did not confirm the saved result. Your form has been kept; please try again.');
+                if (editingCompetitionEventId) {
+                    const updated = await client.rpc('update_artistic_competition_result', {
+                        p_event_id: editingCompetitionEventId,
+                        p_event: payload,
+                        p_athlete_ids: selectedAthletes
+                    });
+                    if (updated.error) throw updated.error;
+                    if (!updated.data) throw new Error('The database did not confirm the update. Your changes are still in the form.');
+                    status.textContent = 'Official competition result updated successfully.';
+                    closeCompetitionResultEditor();
+                } else {
+                    const saved = await client.rpc('save_artistic_competition_result', {
+                        p_event: payload,
+                        p_athlete_ids: selectedAthletes
+                    });
+                    if (saved.error) throw saved.error;
+                    if (!saved.data) throw new Error('The database did not confirm the saved result. Your form has been kept; please try again.');
 
-                // The database function writes the event and all athlete links in one
-                // transaction. Only clear the form after that transaction succeeds.
-                document.getElementById('competition-entry-form').reset();
-                document.querySelectorAll('input[name="competition-athlete"]').forEach(function(input) { input.checked = false; });
-                status.textContent = 'Official result saved and linked to ' + selectedAthletes.length + ' athlete(s).';
+                    // Only clear the new-entry form after the database transaction succeeds.
+                    document.getElementById('competition-entry-form').reset();
+                    document.querySelectorAll('input[name="competition-athlete"]').forEach(function(input) { input.checked = false; });
+                    status.textContent = 'Official result saved and linked to ' + selectedAthletes.length + ' athlete(s).';
+                }
 
                 // Refresh athlete profiles separately: a refresh problem must never turn
                 // a successfully saved result into a reported save failure.
@@ -4422,7 +4514,7 @@ const buildAssessmentChart = function(title, chartItems) {
                 competitionSaveInProgress = false;
                 if (submitButton) {
                     submitButton.disabled = false;
-                    submitButton.textContent = 'Save official result';
+                    submitButton.textContent = editingCompetitionEventId ? 'Save changes' : 'Save official result';
                     submitButton.classList.remove('opacity-60', 'cursor-not-allowed');
                 }
             }
