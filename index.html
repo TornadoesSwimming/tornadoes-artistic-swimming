@@ -4123,27 +4123,61 @@ const buildAssessmentChart = function(title, chartItems) {
             if (!eventId) return;
             const confirmed = window.confirm('Delete this official competition result and its athlete links? This cannot be undone.');
             if (!confirmed) return;
+
             const status = document.getElementById('athlete-portal-status');
+            const client = getTornadoesPortalClient();
             try {
                 const sessionResult = await client.auth.getSession();
+                if (sessionResult.error) throw sessionResult.error;
                 const session = sessionResult.data && sessionResult.data.session;
                 if (!session) throw new Error('Please sign in again before deleting a result.');
+
                 const userResult = await client.auth.getUser();
+                if (userResult.error) throw userResult.error;
                 const user = userResult.data && userResult.data.user;
                 if (!user) throw new Error('Could not verify your staff account.');
-                const linkDelete = await client.from('artistic_competition_participants').delete().eq('event_id', eventId);
-                if (linkDelete.error) throw linkDelete.error;
-                const eventDelete = await client.from('artistic_competition_events').delete().eq('id', eventId);
+
+                const staffResult = await client.from('artistic_portal_staff')
+                    .select('role')
+                    .eq('user_id', user.id)
+                    .eq('is_active', true)
+                    .maybeSingle();
+                if (staffResult.error) throw staffResult.error;
+                if (!staffResult.data || !['admin', 'coach'].includes(staffResult.data.role)) {
+                    throw new Error('Only authorised Tornadoes staff can delete official results.');
+                }
+
+                // The participant foreign key uses ON DELETE CASCADE. Deleting the
+                // parent event removes its athlete links in the same database operation.
+                const eventDelete = await client.from('artistic_competition_events')
+                    .delete()
+                    .eq('id', eventId)
+                    .select('id');
                 if (eventDelete.error) throw eventDelete.error;
+                if (!eventDelete.data || eventDelete.data.length !== 1) {
+                    throw new Error('The result was not deleted. Check staff permissions and try again.');
+                }
+
                 if (status) {
                     status.classList.remove('hidden');
-                    status.textContent = 'Official competition result deleted.';
+                    status.textContent = 'Official competition result deleted successfully.';
                 }
-                await loadAthletePortal(session);
+                try {
+                    const refreshed = await loadAthletePortal(session, true);
+                    if (!refreshed && status) {
+                        status.classList.remove('hidden');
+                        status.textContent = 'Result deleted successfully. Athlete profiles could not refresh; use Retry loading records.';
+                    }
+                } catch (refreshError) {
+                    if (status) {
+                        status.classList.remove('hidden');
+                        status.textContent = 'Result deleted successfully, but the profile list could not refresh. Use Retry loading records.';
+                    }
+                }
             } catch (error) {
                 if (status) {
                     status.classList.remove('hidden');
-                    status.textContent = error.message || 'Could not delete the competition result.';
+                    status.textContent = error && error.message ? error.message : 'Could not delete the competition result.';
                 }
             }
         }
