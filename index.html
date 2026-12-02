@@ -4258,6 +4258,232 @@ const buildAssessmentChart = function(title, chartItems) {
             }
         }
 
+
+        function adminManagerStatus(message, isError) {
+            const el = document.getElementById('admin-manager-status');
+            if (!el) return;
+            el.textContent = message || '';
+            el.className = 'rounded-lg border p-3 text-sm ' + (isError ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-emerald-50 border-emerald-200 text-emerald-800');
+            el.classList.remove('hidden');
+        }
+
+        function adminManagerEnsureAccess() {
+            if (!portalIsAdmin) throw new Error('Administrator access is required for this action.');
+            return getTornadoesPortalClient();
+        }
+
+        async function loadAdminManagement(view, force) {
+            if (!portalIsAdmin) return;
+            adminManagerView = view || 'competitions';
+            const content = document.getElementById('admin-manager-content');
+            const editor = document.getElementById('admin-manager-editor');
+            if (editor) { editor.classList.add('hidden'); editor.innerHTML = ''; }
+            document.querySelectorAll('[data-admin-view]').forEach(function(btn) {
+                const active = btn.getAttribute('data-admin-view') === adminManagerView;
+                btn.className = active ? 'rounded-lg bg-teal-700 text-white px-3 py-2 text-xs font-bold' : 'rounded-lg bg-slate-100 text-slate-700 px-3 py-2 text-xs font-bold hover:bg-slate-200';
+            });
+            if (content) content.innerHTML = '<div class="rounded-lg border border-slate-200 p-5 text-slate-500"><i class="fas fa-spinner fa-spin mr-2"></i>Loading management records…</div>';
+            try {
+                const client = adminManagerEnsureAccess();
+                if (force || !adminManagerData.loaded) {
+                    const results = await Promise.all([
+                        client.from('artistic_competition_events').select('id,competition_name,competition_date,modality,category,event_name,official_score,placement,medal,is_published,detailed_scores,created_at').order('competition_date',{ascending:false}),
+                        client.from('artistic_competition_participants').select('id,event_id,athlete_id'),
+                        client.from('artistic_athlete_profiles').select('id,full_name,category,club,is_active,date_of_birth,school_name,athlete_whatsapp,mother_name,mother_whatsapp,mother_email,father_name,father_whatsapp,father_email,avatar_url').order('full_name'),
+                        client.from('artistic_assessments').select('id,athlete_id,assessment_type,assessment_name,assessment_date,assessment_area,result_score,max_score,score_percent,percentile,record_status,is_published').order('assessment_date',{ascending:false}),
+                        client.from('artistic_assessment_items').select('id,assessment_id,test_name,domain,score,max_score,result_status,notes').order('test_name'),
+                        client.from('artistic_competition_results').select('id,athlete_id,competition_name,competition_date,event_name,score,placement,medal,notes,is_published,created_at').order('competition_date',{ascending:false})
+                    ]);
+                    for (const result of results) if (result.error) throw result.error;
+                    adminManagerData = {events:results[0].data||[],participants:results[1].data||[],athletes:results[2].data||[],assessments:results[3].data||[],assessmentItems:results[4].data||[],legacyResults:results[5].data||[],loaded:true};
+                }
+                renderAdminManagement();
+            } catch (error) {
+                if (content) content.innerHTML = '<div class="rounded-lg border border-rose-200 bg-rose-50 p-4 text-rose-800">'+portalEscape(error.message||'Could not load management records.')+'</div>';
+                adminManagerStatus(error.message||'Could not load management records.',true);
+            }
+        }
+
+        function adminAthleteName(id) {
+            const athlete = adminManagerData.athletes.find(function(item){return item.id===id;});
+            return athlete ? athlete.full_name : 'Unknown athlete';
+        }
+        function adminEventAthletes(eventId) {
+            return adminManagerData.participants.filter(function(p){return p.event_id===eventId;}).map(function(p){return adminAthleteName(p.athlete_id);});
+        }
+        function adminAction(label, fn, style) {
+            return '<button type="button" onclick="'+fn+'" class="rounded-lg border px-2.5 py-1.5 text-xs font-bold '+(style||'border-slate-200 text-slate-700')+'">'+label+'</button>';
+        }
+        function renderAdminManagement() {
+            if (!portalIsAdmin) return;
+            const root = document.getElementById('admin-manager-content');
+            if (!root) return;
+            const q = (document.getElementById('admin-manager-search').value||'').trim().toLowerCase();
+            const esc = portalEscape;
+            if (adminManagerView === 'competitions' || adminManagerView === 'scoring') {
+                let rows = adminManagerData.events.slice();
+                if (adminManagerView === 'scoring') rows = rows.filter(function(e){return /TRE|Solo|Duet|Team|Routine/i.test(e.modality||'');});
+                rows = rows.filter(function(e){return [e.competition_name,e.competition_date,e.modality,e.category,e.event_name,adminEventAthletes(e.id).join(' ')].join(' ').toLowerCase().includes(q);});
+                root.innerHTML = rows.length ? '<div class="overflow-x-auto rounded-xl border border-slate-200"><table class="min-w-[850px] w-full text-left text-xs"><thead class="bg-slate-50 uppercase text-slate-500"><tr><th class="p-3">Competition / event</th><th class="p-3">Category / athletes</th><th class="p-3">Score</th><th class="p-3">Visibility</th><th class="p-3">Actions</th></tr></thead><tbody>'+rows.map(function(e){
+                    const id=JSON.stringify(e.id);
+                    return '<tr class="border-t border-slate-100 align-top"><td class="p-3"><strong>'+esc(e.competition_name)+'</strong><div class="text-slate-500 mt-1">'+esc(e.competition_date||'')+' · '+esc(e.modality)+' · '+esc(e.event_name||'')+'</div></td><td class="p-3">'+esc(e.category||'—')+'<div class="text-slate-500 mt-1">'+esc(adminEventAthletes(e.id).join(', ')||'No athletes linked')+'</div></td><td class="p-3 font-bold">'+esc(e.official_score==null?'—':e.official_score)+'<div class="text-slate-500">'+esc(e.placement||'')+' '+esc(e.medal||'')+'</div></td><td class="p-3">'+(e.is_published?'<span class="text-emerald-700 font-bold">Published</span>':'<span class="text-amber-700 font-bold">Draft</span>')+'</td><td class="p-3"><div class="flex flex-wrap gap-1">'+adminAction('Edit','adminEditCompetition('+id+')','border-teal-200 text-teal-800')+adminAction('Duplicate','adminDuplicateCompetition('+id+')','border-blue-200 text-blue-800')+adminAction(e.is_published?'Unpublish':'Publish','adminTogglePublication("artistic_competition_events",'+id+','+(!e.is_published)+')')+adminAction('Delete','adminDeleteCompetition('+id+')','border-rose-200 text-rose-700')+'</div></td></tr>';
+                }).join('')+'</tbody></table></div>' : '<div class="rounded-xl border border-slate-200 p-5 text-slate-500">No matching competition records found.</div>';
+            } else if (adminManagerView === 'athletes') {
+                const rows=adminManagerData.athletes.filter(function(a){return [a.full_name,a.category,a.school_name,a.mother_email,a.father_email].join(' ').toLowerCase().includes(q);});
+                root.innerHTML=rows.length?'<div class="overflow-x-auto rounded-xl border border-slate-200"><table class="min-w-[760px] w-full text-left text-xs"><thead class="bg-slate-50 uppercase text-slate-500"><tr><th class="p-3">Athlete</th><th class="p-3">Category</th><th class="p-3">School / contact</th><th class="p-3">Status</th><th class="p-3">Action</th></tr></thead><tbody>'+rows.map(function(a){return '<tr class="border-t border-slate-100"><td class="p-3 font-bold">'+esc(a.full_name)+'</td><td class="p-3">'+esc(a.category)+'</td><td class="p-3">'+esc(a.school_name||'—')+'<div class="text-slate-500">'+esc(a.mother_email||a.father_email||a.athlete_whatsapp||'')+'</div></td><td class="p-3">'+(a.is_active?'Active':'Inactive')+'</td><td class="p-3">'+adminAction('Edit profile','adminEditAthlete('+JSON.stringify(a.id)+')','border-teal-200 text-teal-800')+'</td></tr>';}).join('')+'</tbody></table></div>':'<div class="rounded-xl border border-slate-200 p-5 text-slate-500">No matching athlete profiles found.</div>';
+            } else if (adminManagerView === 'assessments') {
+                const rows=adminManagerData.assessments.filter(function(a){return [a.assessment_name,a.assessment_area,a.assessment_date,adminAthleteName(a.athlete_id)].join(' ').toLowerCase().includes(q);});
+                root.innerHTML=rows.length?'<div class="overflow-x-auto rounded-xl border border-slate-200"><table class="min-w-[820px] w-full text-left text-xs"><thead class="bg-slate-50 uppercase text-slate-500"><tr><th class="p-3">Assessment</th><th class="p-3">Athlete</th><th class="p-3">Score</th><th class="p-3">Publication</th><th class="p-3">Actions</th></tr></thead><tbody>'+rows.map(function(a){const id=JSON.stringify(a.id);return '<tr class="border-t border-slate-100"><td class="p-3 font-bold">'+esc(a.assessment_name)+'<div class="text-slate-500">'+esc(a.assessment_area)+' · '+esc(a.assessment_date)+'</div></td><td class="p-3">'+esc(adminAthleteName(a.athlete_id))+'</td><td class="p-3">'+esc(a.result_score==null?'—':a.result_score)+' / '+esc(a.max_score==null?'—':a.max_score)+'<div class="text-slate-500">'+esc(a.score_percent==null?'—':a.score_percent)+'%</div></td><td class="p-3">'+(a.is_published?'Published':'Draft')+'</td><td class="p-3"><div class="flex flex-wrap gap-1">'+adminAction('Edit scores','adminEditAssessment('+id+')','border-teal-200 text-teal-800')+adminAction(a.is_published?'Unpublish':'Publish','adminTogglePublication("artistic_assessments",'+id+','+(!a.is_published)+')')+adminAction('Delete','adminDeleteAssessment('+id+')','border-rose-200 text-rose-700')+'</div></td></tr>';}).join('')+'</tbody></table></div>':'<div class="rounded-xl border border-slate-200 p-5 text-slate-500">No matching assessment records found.</div>';
+            } else {
+                const events=adminManagerData.events.map(function(e){return {table:'artistic_competition_events',id:e.id,name:e.competition_name+' · '+e.modality,date:e.competition_date,published:e.is_published,athlete:adminEventAthletes(e.id).join(', ')};});
+                const assessments=adminManagerData.assessments.map(function(a){return {table:'artistic_assessments',id:a.id,name:a.assessment_name+' · '+a.assessment_area,date:a.assessment_date,published:a.is_published,athlete:adminAthleteName(a.athlete_id)};});
+                const legacy=adminManagerData.legacyResults.map(function(a){return {table:'artistic_competition_results',id:a.id,name:a.competition_name+' · '+(a.event_name||''),date:a.competition_date,published:a.is_published,athlete:adminAthleteName(a.athlete_id)};});
+                const rows=events.concat(assessments,legacy).filter(function(x){return [x.name,x.date,x.athlete].join(' ').toLowerCase().includes(q);});
+                root.innerHTML=rows.length?'<div class="overflow-x-auto rounded-xl border border-slate-200"><table class="min-w-[760px] w-full text-left text-xs"><thead class="bg-slate-50 uppercase text-slate-500"><tr><th class="p-3">Record</th><th class="p-3">Athlete(s)</th><th class="p-3">Status</th><th class="p-3">Action</th></tr></thead><tbody>'+rows.map(function(x){return '<tr class="border-t border-slate-100"><td class="p-3 font-bold">'+esc(x.name)+'<div class="text-slate-500">'+esc(x.date||'')+'</div></td><td class="p-3">'+esc(x.athlete||'—')+'</td><td class="p-3">'+(x.published?'Published':'Draft')+'</td><td class="p-3">'+adminAction(x.published?'Unpublish':'Publish','adminTogglePublication('+JSON.stringify(x.table)+','+JSON.stringify(x.id)+','+(!x.published)+')','border-teal-200 text-teal-800')+'</td></tr>';}).join('')+'</tbody></table></div>':'<div class="rounded-xl border border-slate-200 p-5 text-slate-500">No matching records found.</div>';
+            }
+        }
+
+        function adminShowEditor(markup) {
+            const el=document.getElementById('admin-manager-editor');
+            el.innerHTML=markup; el.classList.remove('hidden'); el.scrollIntoView({behavior:'smooth',block:'nearest'});
+        }
+        function adminManagerEditorCancel() {
+            const el=document.getElementById('admin-manager-editor');
+            if(el){el.classList.add('hidden');el.innerHTML='';}
+        }
+
+        async function adminEditCompetition(id) {
+            try {
+                adminManagerEnsureAccess();
+                const e=adminManagerData.events.find(function(x){return x.id===id;});
+                if(!e) throw new Error('Competition record not found.');
+                const selected=adminManagerData.participants.filter(function(p){return p.event_id===id;}).map(function(p){return p.athlete_id;});
+                const options=adminManagerData.athletes.map(function(a){return '<option value="'+portalEscape(a.id)+'" '+(selected.includes(a.id)?'selected':'')+'>'+portalEscape(a.full_name)+' · '+portalEscape(a.category)+'</option>';}).join('');
+                const medalOptions=['Gold','Silver','Bronze'].map(function(m){return '<option value="'+m+'" '+(e.medal===m?'selected':'')+'>'+m+'</option>';}).join('');
+                adminShowEditor('<div class="flex justify-between gap-3 mb-3"><h4 class="font-extrabold text-slate-900">Edit official competition result</h4><button type="button" onclick="adminManagerEditorCancel()" class="text-slate-500 font-bold">Close ✕</button></div><form onsubmit="adminSaveCompetition(event,'+JSON.stringify(id)+')" class="grid gap-3 sm:grid-cols-2"><label class="text-xs font-bold">Competition name<input name="competition_name" required class="mt-1 w-full rounded border p-2" value="'+portalEscape(e.competition_name)+'"></label><label class="text-xs font-bold">Date<input name="competition_date" type="date" class="mt-1 w-full rounded border p-2" value="'+portalEscape(e.competition_date||'')+'"></label><label class="text-xs font-bold">Modality<input name="modality" required class="mt-1 w-full rounded border p-2" value="'+portalEscape(e.modality)+'"></label><label class="text-xs font-bold">Category<input name="category" class="mt-1 w-full rounded border p-2" value="'+portalEscape(e.category||'')+'"></label><label class="text-xs font-bold">Event / routine<input name="event_name" class="mt-1 w-full rounded border p-2" value="'+portalEscape(e.event_name||'')+'"></label><label class="text-xs font-bold">Official score<input name="official_score" type="number" step="0.001" class="mt-1 w-full rounded border p-2" value="'+(e.official_score==null?'':e.official_score)+'"></label><label class="text-xs font-bold">Placement<input name="placement" class="mt-1 w-full rounded border p-2" value="'+portalEscape(e.placement||'')+'"></label><label class="text-xs font-bold">Medal<select name="medal" class="mt-1 w-full rounded border p-2"><option value="">—</option>'+medalOptions+'</select></label><label class="text-xs font-bold sm:col-span-2">Linked athletes (Ctrl / Cmd to select multiple)<select name="athlete_ids" multiple class="mt-1 w-full min-h-36 rounded border p-2">'+options+'</select></label><label class="text-xs font-bold sm:col-span-2">Detailed scoring JSON<textarea name="detailed_scores" rows="10" spellcheck="false" class="mt-1 w-full rounded border p-2 font-mono text-xs">'+portalEscape(JSON.stringify(e.detailed_scores||{},null,2))+'</textarea></label><label class="sm:col-span-2 flex items-center gap-2 text-sm"><input name="is_published" type="checkbox" '+(e.is_published?'checked':'')+'> Publish to linked parents</label><div class="sm:col-span-2 flex flex-wrap gap-2"><button class="rounded-lg bg-teal-700 px-4 py-2 font-bold text-white">Save corrections</button><button type="button" onclick="adminManagerEditorCancel()" class="rounded-lg border px-4 py-2 font-bold">Cancel</button><span data-admin-editor-status class="self-center text-xs text-slate-500"></span></div></form>');
+            } catch(error){adminManagerStatus(error.message,true);}
+        }
+
+        async function adminSaveCompetition(event,id) {
+            event.preventDefault();
+            const form=event.currentTarget,status=form.querySelector('[data-admin-editor-status]');
+            try {
+                const client=adminManagerEnsureAccess();
+                let detail; try {detail=JSON.parse(form.elements.detailed_scores.value||'{}');} catch(_){throw new Error('Detailed scoring must be valid JSON.');}
+                const raw=form.elements.official_score.value;
+                const payload={competition_name:form.elements.competition_name.value.trim(),competition_date:form.elements.competition_date.value||null,modality:form.elements.modality.value.trim(),category:form.elements.category.value.trim()||null,event_name:form.elements.event_name.value.trim()||null,official_score:raw===''?null:Number(raw),placement:form.elements.placement.value.trim()||null,medal:form.elements.medal.value||null,detailed_scores:detail,is_published:form.elements.is_published.checked};
+                if(!payload.competition_name||!payload.modality) throw new Error('Competition name and modality are required.');
+                status.textContent='Saving…';
+                const saved=await client.from('artistic_competition_events').update(payload).eq('id',id).select('id').single();
+                if(saved.error) throw saved.error;
+                const ids=Array.from(form.elements.athlete_ids.selectedOptions).map(function(o){return o.value;});
+                const removed=await client.from('artistic_competition_participants').delete().eq('event_id',id);
+                if(removed.error) throw removed.error;
+                if(ids.length){const added=await client.from('artistic_competition_participants').insert(ids.map(function(athlete_id){return {event_id:id,athlete_id:athlete_id};}));if(added.error) throw added.error;}
+                await loadAdminManagement(adminManagerView,true);
+                adminManagerStatus('Competition result corrected and saved. Athlete links: '+ids.length+'.',false);
+            } catch(error){status.textContent=error.message||'Could not save corrections.';status.className='text-xs text-rose-700';}
+        }
+
+        async function adminDeleteCompetition(id) {
+            if(!portalIsAdmin||!confirm('Delete this competition result and all athlete links? This cannot be undone.')) return;
+            try {
+                const c=adminManagerEnsureAccess();
+                const links=await c.from('artistic_competition_participants').delete().eq('event_id',id); if(links.error) throw links.error;
+                const event=await c.from('artistic_competition_events').delete().eq('id',id); if(event.error) throw event.error;
+                await loadAdminManagement(adminManagerView,true); adminManagerStatus('Competition result and athlete links deleted.',false);
+            } catch(error){adminManagerStatus(error.message||'Could not delete result.',true);}
+        }
+
+        async function adminDuplicateCompetition(id) {
+            try {
+                const c=adminManagerEnsureAccess(),e=adminManagerData.events.find(function(x){return x.id===id;});
+                if(!e) throw new Error('Competition record not found.');
+                const userResult=await c.auth.getUser(); if(userResult.error||!userResult.data.user) throw new Error('Please sign in again.');
+                const copy={competition_name:e.competition_name+' (Copy)',competition_date:e.competition_date,modality:e.modality,category:e.category,event_name:e.event_name,official_score:e.official_score,placement:e.placement,medal:e.medal,is_published:false,created_by:userResult.data.user.id,detailed_scores:e.detailed_scores};
+                const created=await c.from('artistic_competition_events').insert(copy).select('id').single(); if(created.error) throw created.error;
+                const links=adminManagerData.participants.filter(function(p){return p.event_id===id;}).map(function(p){return {event_id:created.data.id,athlete_id:p.athlete_id};});
+                if(links.length){const saved=await c.from('artistic_competition_participants').insert(links);if(saved.error){await c.from('artistic_competition_events').delete().eq('id',created.data.id);throw saved.error;}}
+                await loadAdminManagement(adminManagerView,true); adminManagerStatus('A draft copy was created. It is unpublished until you review it.',false);
+            } catch(error){adminManagerStatus(error.message||'Could not duplicate result.',true);}
+        }
+
+        async function adminEditAthlete(id) {
+            try {
+                adminManagerEnsureAccess();
+                const a=adminManagerData.athletes.find(function(x){return x.id===id;});
+                if(!a) throw new Error('Athlete profile not found.');
+                const fields=[['full_name','Full name','text'],['category','Category','text'],['date_of_birth','Date of birth','date'],['school_name','School','text'],['athlete_whatsapp','Athlete WhatsApp','text'],['mother_name','Mother name','text'],['mother_whatsapp','Mother WhatsApp','text'],['mother_email','Mother email','email'],['father_name','Father name','text'],['father_whatsapp','Father WhatsApp','text'],['father_email','Father email','email']];
+                const controls=fields.map(function(x){return '<label class="text-xs font-bold">'+x[1]+'<input name="'+x[0]+'" type="'+x[2]+'" class="mt-1 w-full rounded border p-2" value="'+portalEscape(a[x[0]]||'')+'"></label>';}).join('');
+                adminShowEditor('<div class="flex justify-between mb-3"><h4 class="font-extrabold">Edit athlete profile</h4><button type="button" onclick="adminManagerEditorCancel()">Close ✕</button></div><form onsubmit="adminSaveAthlete(event,'+JSON.stringify(id)+')" class="grid gap-3 sm:grid-cols-2">'+controls+'<label class="flex items-center gap-2 text-sm"><input name="is_active" type="checkbox" '+(a.is_active?'checked':'')+'> Active athlete</label><div class="sm:col-span-2 flex gap-2"><button class="rounded-lg bg-teal-700 px-4 py-2 text-white font-bold">Save athlete details</button><span data-admin-editor-status class="self-center text-xs text-slate-500"></span></div></form>');
+            } catch(error){adminManagerStatus(error.message,true);}
+        }
+
+        async function adminSaveAthlete(event,id) {
+            event.preventDefault(); const form=event.currentTarget,status=form.querySelector('[data-admin-editor-status]');
+            try {
+                const c=adminManagerEnsureAccess(),keys=['full_name','category','date_of_birth','school_name','athlete_whatsapp','mother_name','mother_whatsapp','mother_email','father_name','father_whatsapp','father_email'],payload={};
+                keys.forEach(function(k){payload[k]=form.elements[k].value.trim()||null;});
+                payload.is_active=form.elements.is_active.checked;
+                if(!payload.full_name||!payload.category) throw new Error('Athlete name and category are required.');
+                status.textContent='Saving…';
+                const saved=await c.from('artistic_athlete_profiles').update(payload).eq('id',id).select('id').single(); if(saved.error) throw saved.error;
+                await loadAdminManagement('athletes',true); adminManagerStatus('Athlete profile updated.',false);
+            } catch(error){status.textContent=error.message||'Could not update athlete.';status.className='text-xs text-rose-700';}
+        }
+
+        async function adminEditAssessment(id) {
+            try {
+                adminManagerEnsureAccess();
+                const a=adminManagerData.assessments.find(function(x){return x.id===id;}); if(!a) throw new Error('Assessment not found.');
+                const items=adminManagerData.assessmentItems.filter(function(x){return x.assessment_id===id;});
+                const rows=items.map(function(x){return '<tr class="border-t"><td class="p-2">'+portalEscape(x.test_name)+'</td><td class="p-2"><input data-item-score="'+portalEscape(x.id)+'" type="number" min="0" step="0.5" max="'+portalEscape(x.max_score)+'" class="w-20 rounded border p-1" value="'+(x.score==null?'':x.score)+'"></td><td class="p-2"><input data-item-max="'+portalEscape(x.id)+'" type="number" min="0" step="0.5" class="w-20 rounded border p-1" value="'+portalEscape(x.max_score)+'"></td><td class="p-2"><input data-item-notes="'+portalEscape(x.id)+'" class="w-36 rounded border p-1" value="'+portalEscape(x.notes||'')+'"></td></tr>';}).join('');
+                adminShowEditor('<div class="flex justify-between mb-3"><h4 class="font-extrabold">Correct assessment · '+portalEscape(adminAthleteName(a.athlete_id))+'</h4><button type="button" onclick="adminManagerEditorCancel()">Close ✕</button></div><form onsubmit="adminSaveAssessment(event,'+JSON.stringify(id)+')" class="space-y-3"><div class="grid gap-3 sm:grid-cols-2"><label class="text-xs font-bold">Assessment name<input name="assessment_name" class="mt-1 w-full rounded border p-2" value="'+portalEscape(a.assessment_name)+'"></label><label class="text-xs font-bold">Date<input name="assessment_date" type="date" class="mt-1 w-full rounded border p-2" value="'+portalEscape(a.assessment_date)+'"></label><label class="text-xs font-bold">Area<input name="assessment_area" class="mt-1 w-full rounded border p-2" value="'+portalEscape(a.assessment_area)+'"></label><label class="text-xs font-bold">Record status<select name="record_status" class="mt-1 w-full rounded border p-2"><option value="complete" '+(a.record_status==='complete'?'selected':'')+'>Complete</option><option value="partial" '+(a.record_status==='partial'?'selected':'')+'>Partial</option></select></label></div><div class="overflow-x-auto rounded border"><table class="min-w-[600px] w-full text-left text-xs"><thead class="bg-slate-50"><tr><th class="p-2">Test</th><th class="p-2">Score</th><th class="p-2">Max</th><th class="p-2">Notes</th></tr></thead><tbody>'+rows+'</tbody></table></div><label class="flex items-center gap-2 text-sm"><input name="is_published" type="checkbox" '+(a.is_published?'checked':'')+'> Published to linked parents</label><div class="flex gap-2"><button class="rounded-lg bg-teal-700 px-4 py-2 text-white font-bold">Save assessment corrections</button><span data-admin-editor-status class="self-center text-xs text-slate-500"></span></div></form>');
+            } catch(error){adminManagerStatus(error.message,true);}
+        }
+
+        async function adminSaveAssessment(event,id) {
+            event.preventDefault(); const form=event.currentTarget,status=form.querySelector('[data-admin-editor-status]');
+            try {
+                const c=adminManagerEnsureAccess(),inputs=Array.from(form.querySelectorAll('[data-item-score]'));
+                let total=0,maxTotal=0,recorded=0;
+                for(const input of inputs){
+                    const itemId=input.getAttribute('data-item-score'),raw=input.value.trim(),score=raw===''?null:Number(raw),max=Number(form.querySelector('[data-item-max="'+itemId+'"]').value);
+                    if(!Number.isFinite(max)||max<=0||(score!==null&&(!Number.isFinite(score)||score<0||score>max))) throw new Error('Check each item score and maximum.');
+                    if(score!==null){total+=score;maxTotal+=max;recorded++;}
+                }
+                status.textContent='Saving assessment…';
+                for(const input of inputs){
+                    const itemId=input.getAttribute('data-item-score'),raw=input.value.trim(),score=raw===''?null:Number(raw),max=Number(form.querySelector('[data-item-max="'+itemId+'"]').value),notes=form.querySelector('[data-item-notes="'+itemId+'"]').value.trim()||null;
+                    const saved=await c.from('artistic_assessment_items').update({score:score,max_score:max,notes:notes,result_status:score===null?'unrecorded':'recorded'}).eq('id',itemId);
+                    if(saved.error) throw saved.error;
+                }
+                const summary={assessment_name:form.elements.assessment_name.value.trim(),assessment_date:form.elements.assessment_date.value,assessment_area:form.elements.assessment_area.value.trim(),record_status:recorded===inputs.length?'complete':'partial',is_published:form.elements.is_published.checked,result_score:total,max_score:maxTotal,score_percent:maxTotal?Number((total/maxTotal*100).toFixed(2)):null};
+                const saved=await c.from('artistic_assessments').update(summary).eq('id',id); if(saved.error) throw saved.error;
+                await loadAdminManagement('assessments',true); adminManagerStatus('Assessment and item scores corrected.',false);
+            } catch(error){status.textContent=error.message||'Could not save assessment.';status.className='text-xs text-rose-700';}
+        }
+
+        async function adminDeleteAssessment(id) {
+            if(!portalIsAdmin||!confirm('Delete this assessment and all its test items? This cannot be undone.')) return;
+            try{
+                const c=adminManagerEnsureAccess(),items=await c.from('artistic_assessment_items').delete().eq('assessment_id',id); if(items.error) throw items.error;
+                const assessment=await c.from('artistic_assessments').delete().eq('id',id); if(assessment.error) throw assessment.error;
+                await loadAdminManagement('assessments',true); adminManagerStatus('Assessment and its test items deleted.',false);
+            }catch(error){adminManagerStatus(error.message||'Could not delete assessment.',true);}
+        }
+
+        async function adminTogglePublication(table,id,published) {
+            try{
+                const allowed=['artistic_competition_events','artistic_assessments','artistic_competition_results'];
+                if(!allowed.includes(table)) throw new Error('Unsupported record type.');
+                const c=adminManagerEnsureAccess(),saved=await c.from(table).update({is_published:published}).eq('id',id).select('id').single();
+                if(saved.error) throw saved.error;
+                await loadAdminManagement(adminManagerView,true);
+                adminManagerStatus(published?'Record published to linked parents.':'Record unpublished and hidden from parents.',false);
+            }catch(error){adminManagerStatus(error.message||'Could not change publication status.',true);}
+        }
+
         function switchTab(tabId) {
             document.querySelectorAll('.tab-section').forEach(el => el.classList.add('hidden'));
             document.querySelectorAll('.tab-btn').forEach(btn => {
