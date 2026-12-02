@@ -2688,6 +2688,16 @@ body { overflow-x: hidden; }
       </div>
       <button type="button" onclick="athletePortalSignOut()" class="rounded-lg border border-slate-300 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"><i class="fas fa-right-from-bracket mr-2"></i>Sign Out</button>
     </div>
+    <section id="admin-management-panel" class="hidden bg-white rounded-2xl border border-teal-200 shadow-sm overflow-hidden mb-5">
+<div class="p-5 bg-gradient-to-r from-slate-950 via-teal-950 to-slate-900 text-white"><div class="text-xs uppercase tracking-widest text-teal-300 font-bold">Administrator workspace · Private</div><h3 class="text-xl font-extrabold mt-1"><i class="fas fa-sliders-h mr-2"></i>Admin Management</h3><p class="text-sm text-slate-300 mt-1">Correct and manage official records without editing code or opening the database.</p></div>
+<div class="p-4 space-y-4"><div class="flex flex-wrap gap-2" id="admin-manager-nav">
+<button type="button" onclick="loadAdminManagement('competitions')" data-admin-view="competitions" class="rounded-lg bg-teal-700 text-white px-3 py-2 text-xs font-bold">Competition Manager</button>
+<button type="button" onclick="loadAdminManagement('athletes')" data-admin-view="athletes" class="rounded-lg bg-slate-100 text-slate-700 px-3 py-2 text-xs font-bold">Athlete Data</button>
+<button type="button" onclick="loadAdminManagement('assessments')" data-admin-view="assessments" class="rounded-lg bg-slate-100 text-slate-700 px-3 py-2 text-xs font-bold">Assessment Manager</button>
+<button type="button" onclick="loadAdminManagement('scoring')" data-admin-view="scoring" class="rounded-lg bg-slate-100 text-slate-700 px-3 py-2 text-xs font-bold">Routine &amp; Scoring</button>
+<button type="button" onclick="loadAdminManagement('publication')" data-admin-view="publication" class="rounded-lg bg-slate-100 text-slate-700 px-3 py-2 text-xs font-bold">Publication Manager</button>
+</div><div class="flex flex-col sm:flex-row gap-2"><input id="admin-manager-search" type="search" oninput="renderAdminManagement()" placeholder="Search records…" class="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm"><button type="button" onclick="loadAdminManagement(adminManagerView,true)" class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-bold text-slate-700"><i class="fas fa-sync-alt mr-1"></i>Refresh</button></div>
+<div id="admin-manager-status" class="hidden rounded-lg p-3 text-sm" role="status" aria-live="polite"></div><div id="admin-manager-editor" class="hidden rounded-xl border border-teal-200 bg-teal-50/40 p-4"></div><div id="admin-manager-content" class="text-sm text-slate-500">Choose a management area.</div></div></section>
     <section id="training-attendance-panel" class="hidden bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
       <div class="p-5 bg-gradient-to-r from-teal-900 to-slate-900 text-white">
         <div class="text-xs uppercase tracking-widest text-teal-300 font-bold">Staff workspace</div>
@@ -2999,6 +3009,9 @@ body { overflow-x: hidden; }
         let athletePortalLoadUserId = null;
         let athletePortalLoadedUserId = null;
         let competitionSaveInProgress = false;
+        let portalIsAdmin = false;
+        let adminManagerView = "competitions";
+        let adminManagerData = {events:[],participants:[],athletes:[],assessments:[],assessmentItems:[],legacyResults:[],loaded:false};
 
         function getTornadoesPortalClient() {
             if (!window.supabase || !window.supabase.createClient) {
@@ -3611,6 +3624,10 @@ body { overflow-x: hidden; }
             const staffRole = staffResult.data && staffResult.data.role;
             const isStaff = !!staffResult.data && ['admin', 'coach'].includes(staffRole);
             const isAdmin = isStaff && staffRole === 'admin';
+            portalIsAdmin = isAdmin;
+            const adminPanel = document.getElementById("admin-management-panel");
+            if (adminPanel) adminPanel.classList.toggle("hidden", !isAdmin);
+            if (isAdmin) loadAdminManagement("competitions", true);
             const isCoach = isStaff && staffRole === 'coach';
             const coachEntryAccess = document.getElementById('asaj-coach-entry-access');
             if (coachEntryAccess) coachEntryAccess.classList.toggle('hidden', !isStaff);
