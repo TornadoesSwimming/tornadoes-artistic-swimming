@@ -4141,8 +4141,10 @@ const buildAssessmentChart = function(title, chartItems) {
             }
 
             let elements = detail.elements || [];
-            if (modality !== 'TRE' && root && elements.length > 1) {
+            if (modality !== 'TRE' && root) {
                 competitionRoutineElementCount = 1;
+            }
+            if (modality !== 'TRE' && root && elements.length > 1) {
                 for (let i = 1; i < elements.length; i++) addCompetitionRoutineElement();
             }
             elements.forEach((element, index) => {
