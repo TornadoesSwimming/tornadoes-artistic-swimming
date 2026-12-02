@@ -2736,6 +2736,13 @@ body { overflow-x: hidden; }
         <div class="flex flex-wrap items-center gap-3"><button type="submit" class="rounded-lg bg-teal-700 hover:bg-teal-800 text-white font-bold px-5 py-3 text-sm">Save official result</button><span id="competition-save-status" class="text-xs text-slate-500" role="status"></span></div>
       </form>
     </section>
+    <section id="competition-results-manager" class="hidden bg-white rounded-2xl border border-teal-200 shadow-sm overflow-hidden">
+      <div class="p-5 bg-gradient-to-r from-teal-900 to-slate-900 text-white flex flex-wrap items-center justify-between gap-3">
+        <div><div class="text-xs uppercase tracking-widest text-teal-300 font-bold">Administrator only</div><h3 class="text-xl font-extrabold mt-1">Competition Results Manager</h3><p class="text-sm text-slate-300 mt-1">Review, correct or remove any saved result, including results not linked to an athlete.</p></div>
+        <button type="button" onclick="loadCompetitionResultsManager()" class="rounded-lg bg-white/10 border border-white/20 px-4 py-2 text-sm font-bold hover:bg-white/20"><i class="fas fa-rotate mr-2"></i>Refresh results</button>
+      </div>
+      <div id="competition-results-manager-list" class="p-5 space-y-3"><p class="text-sm text-slate-500">Loading saved results…</p></div>
+    </section>
     <div id="athlete-portal-profiles" class="space-y-5"></div>
   </div>
 
@@ -3627,6 +3634,11 @@ body { overflow-x: hidden; }
                 .order('full_name', { ascending: true });
             if (profileResult.error) throw profileResult.error;
                 portalActiveAthletes = profileResult.data || [];
+            const resultsManager = document.getElementById('competition-results-manager');
+            if (resultsManager) {
+                resultsManager.classList.toggle('hidden', !isAdmin);
+                if (isAdmin) await loadCompetitionResultsManager();
+            }
             let portalGuardianStatuses = [];
             if (isAdmin) {
                 const guardianStatusResult = await client.functions.invoke('artistic-guardian-invitations', { body: { action: 'get_status' } });
@@ -3855,7 +3867,7 @@ const buildAssessmentChart = function(title, chartItems) {
                     if (eventResult.error) throw eventResult.error;
                     html += '<div class="p-5 border-t border-slate-200"><h4 class="font-extrabold text-slate-900 mb-3"><i class="fas fa-trophy text-amber-500 mr-2"></i>Official Competition Results</h4>';
                     for (const event of (eventResult.data || [])) {
-                        html += '<div class="rounded-xl border border-slate-200 p-3 mb-2"><div class="flex flex-wrap justify-between items-start gap-2"><div><strong class="text-sm text-slate-900">' + portalEscape(event.competition_name) + '</strong><div class="text-xs text-slate-500">' + portalEscape(event.competition_date || '') + '</div></div>' + (isStaff ? '<div class="flex flex-wrap gap-2"><button type="button" onclick="editCompetitionResult(\'' + portalEscape(event.id) + '\')" class="rounded-lg border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-bold text-teal-800 hover:bg-teal-100">Edit result</button><button type="button" onclick="deleteCompetitionResult(\'' + portalEscape(event.id) + '\')" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100">Delete result</button></div>' : '') + '</div>';
+                        html += '<div class="rounded-xl border border-slate-200 p-3 mb-2"><div class="flex flex-wrap justify-between items-start gap-2"><div><strong class="text-sm text-slate-900">' + portalEscape(event.competition_name) + '</strong><div class="text-xs text-slate-500">' + portalEscape(event.competition_date || '') + '</div></div>' + (isAdmin ? '<div class="flex flex-wrap gap-2"><button type="button" onclick="editCompetitionResult(\'' + portalEscape(event.id) + '\')" class="rounded-lg border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-bold text-teal-800 hover:bg-teal-100">Edit result</button><button type="button" onclick="deleteCompetitionResult(\'' + portalEscape(event.id) + '\')" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100">Delete result</button></div>' : '') + '</div>';
                         html += '<div class="text-xs text-slate-600 mt-1">' + portalEscape(event.modality) + (event.category ? ' · ' + portalEscape(event.category) : '') + (event.event_name ? ' · ' + portalEscape(event.event_name) : '') + '</div>';
                         html += renderCompetitionDetailForAthlete(event, athlete.id);
                         html += '<div class="flex flex-wrap gap-3 text-xs font-bold text-teal-800 mt-2">';
@@ -4018,6 +4030,70 @@ const buildAssessmentChart = function(title, chartItems) {
             return user;
         }
 
+        async function verifyCompetitionAdmin(client) {
+            const userResult = await client.auth.getUser();
+            if (userResult.error) throw userResult.error;
+            const user = userResult.data && userResult.data.user;
+            if (!user) throw new Error('Please sign in again before managing results.');
+            const staffResult = await client.from('artistic_portal_staff').select('role')
+                .eq('user_id', user.id).eq('is_active', true).maybeSingle();
+            if (staffResult.error) throw staffResult.error;
+            if (!staffResult.data || staffResult.data.role !== 'admin') {
+                throw new Error('Only the Tornadoes administrator can edit or delete official competition results.');
+            }
+            return user;
+        }
+
+        async function loadCompetitionResultsManager() {
+            const client = getTornadoesPortalClient();
+            const list = document.getElementById('competition-results-manager-list');
+            if (!list) return;
+            try {
+                await verifyCompetitionAdmin(client);
+                list.innerHTML = '<p class="text-sm text-slate-500">Loading all saved competition results…</p>';
+                const eventsResult = await client.from('artistic_competition_events')
+                    .select('id,competition_name,competition_date,modality,category,event_name,official_score,placement,medal,is_published')
+                    .order('competition_date', { ascending: false });
+                if (eventsResult.error) throw eventsResult.error;
+                const events = eventsResult.data || [];
+                if (!events.length) {
+                    list.innerHTML = '<div class="rounded-xl border border-slate-200 p-5 text-sm text-slate-500">No competition results have been saved yet.</div>';
+                    return;
+                }
+                const eventIds = events.map(event => event.id);
+                const participantResult = await client.from('artistic_competition_participants')
+                    .select('event_id,athlete_id').in('event_id', eventIds);
+                if (participantResult.error) throw participantResult.error;
+                const athleteIds = Array.from(new Set((participantResult.data || []).map(row => row.athlete_id)));
+                let athleteMap = new Map();
+                if (athleteIds.length) {
+                    const athletesResult = await client.from('artistic_athlete_profiles')
+                        .select('id,full_name').in('id', athleteIds);
+                    if (athletesResult.error) throw athletesResult.error;
+                    athleteMap = new Map((athletesResult.data || []).map(a => [a.id, a.full_name]));
+                }
+                const linkedByEvent = new Map();
+                (participantResult.data || []).forEach(row => {
+                    if (!linkedByEvent.has(row.event_id)) linkedByEvent.set(row.event_id, []);
+                    const name = athleteMap.get(row.athlete_id);
+                    if (name) linkedByEvent.get(row.event_id).push(name);
+                });
+                list.innerHTML = events.map(event => {
+                    const names = linkedByEvent.get(event.id) || [];
+                    const details = [event.modality, event.category, event.event_name].filter(Boolean).join(' · ');
+                    return '<article class="rounded-xl border border-slate-200 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">' +
+                        '<div class="min-w-0"><div class="flex flex-wrap items-center gap-2"><strong class="text-sm text-slate-900">' + portalEscape(event.competition_name || 'Untitled competition') + '</strong><span class="rounded-full px-2 py-1 text-[10px] font-bold ' + (event.is_published ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800') + '">' + (event.is_published ? 'Published' : 'Draft / unpublished') + '</span></div>' +
+                        '<div class="text-xs text-slate-500 mt-1">' + portalEscape(event.competition_date || 'No date') + (details ? ' · ' + portalEscape(details) : '') + '</div>' +
+                        '<div class="text-xs text-slate-600 mt-2">' + (names.length ? '<strong>Athletes:</strong> ' + portalEscape(names.join(', ')) : '<strong class="text-amber-700">No athlete linked to this result</strong>') + '</div>' +
+                        '<div class="flex flex-wrap gap-3 text-xs font-bold text-teal-800 mt-2">' + (event.official_score != null ? '<span>Score: ' + portalEscape(event.official_score) + '</span>' : '') + (event.placement ? '<span>Placement: ' + portalEscape(event.placement) + '</span>' : '') + (event.medal ? '<span>Medal: ' + portalEscape(event.medal) + '</span>' : '') + '</div></div>' +
+                        '<div class="flex shrink-0 gap-2"><button type="button" onclick="editCompetitionResult(\'' + portalEscape(event.id) + '\')" class="rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-xs font-bold text-teal-800 hover:bg-teal-100"><i class="fas fa-pen mr-1"></i>Edit</button>' +
+                        '<button type="button" onclick="deleteCompetitionResult(\'' + portalEscape(event.id) + '\')" class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-700 hover:bg-red-100"><i class="fas fa-trash mr-1"></i>Delete</button></div></article>';
+                }).join('');
+            } catch (error) {
+                list.innerHTML = '<div class="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">Unable to load results: ' + portalEscape(error && error.message ? error.message : 'Unknown error') + '</div>';
+            }
+        }
+
         async function editCompetitionResult(eventId) {
             if (!eventId) return;
             const client = getTornadoesPortalClient();
@@ -4027,7 +4103,7 @@ const buildAssessmentChart = function(title, chartItems) {
                 if (sessionResult.error) throw sessionResult.error;
                 const session = sessionResult.data && sessionResult.data.session;
                 if (!session) throw new Error('Please sign in again before editing a result.');
-                await verifyCompetitionStaff(client);
+                await verifyCompetitionAdmin(client);
 
                 const result = await client.from('artistic_competition_events')
                     .select('id,competition_name,competition_date,modality,category,event_name,official_score,placement,medal,is_published,detailed_scores')
@@ -4115,7 +4191,7 @@ const buildAssessmentChart = function(title, chartItems) {
                 if (sessionResult.error) throw sessionResult.error;
                 const session = sessionResult.data && sessionResult.data.session;
                 if (!session) throw new Error('Please sign in again before deleting a result.');
-                await verifyCompetitionStaff(client);
+                await verifyCompetitionAdmin(client);
 
                 // The participant foreign key is ON DELETE CASCADE, so linked athlete
                 // rows are removed in the same database operation as the event.
