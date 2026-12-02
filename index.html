@@ -2995,6 +2995,10 @@ body { overflow-x: hidden; }
         const TORNADOES_SUPABASE_KEY = 'sb_publishable_5YGTef9RMZH3YtPyDdD1aQ_0VawKDZS';
         let tornadoesPortalClient = null;
         let tornadoesPortalListenerReady = false;
+        let athletePortalLoadPromise = null;
+        let athletePortalLoadUserId = null;
+        let athletePortalLoadedUserId = null;
+        let competitionSaveInProgress = false;
 
         function getTornadoesPortalClient() {
             if (!window.supabase || !window.supabase.createClient) {
@@ -3030,9 +3034,12 @@ body { overflow-x: hidden; }
                 const client = getTornadoesPortalClient();
                 if (!tornadoesPortalListenerReady) {
                     client.auth.onAuthStateChange(function(event, session) {
-                        if (session) {
+                        // Only a new sign-in needs a full portal load. Token refreshes and
+                        // other auth events must not restart an in-progress athlete-record load.
+                        if (event === 'SIGNED_IN' && session) {
                             setTimeout(function() { loadAthletePortal(session); }, 0);
-                        } else {
+                        } else if (event === 'SIGNED_OUT') {
+                            athletePortalLoadedUserId = null;
                             portalShowLogin();
                         }
                     });
@@ -3528,7 +3535,61 @@ body { overflow-x: hidden; }
             }
         }
 
-        async function loadAthletePortal(session) {
+        async function loadAthletePortal(session, forceReload) {
+            const userId = session && session.user && session.user.id;
+            if (!userId) return false;
+
+            if (!forceReload && athletePortalLoadedUserId === userId && !athletePortalLoadPromise) {
+                return true;
+            }
+
+            if (athletePortalLoadPromise && athletePortalLoadUserId === userId) {
+                return athletePortalLoadPromise;
+            }
+
+            if (athletePortalLoadPromise) {
+                try { await athletePortalLoadPromise; } catch (_) {}
+            }
+
+            athletePortalLoadUserId = userId;
+            const loadTask = loadAthletePortalInternal(session);
+            athletePortalLoadPromise = loadTask;
+            try {
+                await loadTask;
+                athletePortalLoadedUserId = userId;
+                return true;
+            } catch (error) {
+                athletePortalLoadedUserId = null;
+                const login = document.getElementById('athlete-portal-login');
+                const dashboard = document.getElementById('athlete-portal-dashboard');
+                const container = document.getElementById('athlete-portal-profiles');
+                if (login) login.classList.add('hidden');
+                if (dashboard) dashboard.classList.remove('hidden');
+                if (container) {
+                    container.innerHTML = '<div class="bg-white rounded-xl border border-rose-200 p-6 text-sm text-rose-800"><strong>Athlete records could not be loaded.</strong><p class="mt-2">' +
+                        portalEscape(error && error.message ? error.message : 'Please try loading the records again.') +
+                        '</p><button type="button" onclick="retryAthletePortalLoad()" class="mt-3 rounded-lg bg-teal-700 px-4 py-2 font-bold text-white">Retry loading records</button></div>';
+                }
+                portalStatus(error && error.message ? error.message : 'Athlete records could not be loaded. Please retry.', true);
+                return false;
+            } finally {
+                if (athletePortalLoadPromise === loadTask) {
+                    athletePortalLoadPromise = null;
+                    athletePortalLoadUserId = null;
+                }
+            }
+        }
+
+        async function retryAthletePortalLoad() {
+            const result = await getTornadoesPortalClient().auth.getSession();
+            if (result.error) {
+                portalStatus(result.error.message || 'Unable to verify your session.', true);
+                return;
+            }
+            if (result.data.session) await loadAthletePortal(result.data.session, true);
+        }
+
+        async function loadAthletePortalInternal(session) {
             const client = getTornadoesPortalClient();
             const activationResult = await client.functions.invoke('artistic-guardian-invitations', {
                 body: { action: 'activate_my_access' }
@@ -4088,57 +4149,95 @@ const buildAssessmentChart = function(title, chartItems) {
         }
 
         async function saveCompetitionResult() {
+            const status = document.getElementById('competition-save-status');
+            const submitButton = document.querySelector('#competition-entry-form button[type="submit"]');
+            if (competitionSaveInProgress) return;
+
             const client = getTornadoesPortalClient();
             const selectedAthletes = Array.from(document.querySelectorAll('input[name="competition-athlete"]:checked')).map(function(input) { return input.value; });
-            const status = document.getElementById('competition-save-status');
             if (!selectedAthletes.length) { status.textContent = 'Select an athlete.'; return; }
+
             const selectedModality = document.getElementById('competition-modality').value;
             if (['Figures','TRE'].includes(selectedModality) && selectedAthletes.length !== 1) { status.textContent = 'For Figures and TRE, select and save one athlete at a time.'; return; }
             if (selectedModality === 'TRE' && !selectedRecordsIsJunior(selectedAthletes)) { status.textContent = 'TRE is currently configured for Juniors only.'; return; }
+
             const selectedRecords = portalActiveAthletes.filter(function(a) { return selectedAthletes.includes(a.id); });
             const selectedCategories = Array.from(new Set(selectedRecords.map(getAthleteCompetitionCategory)));
             if (selectedCategories.length !== 1) {
                 status.textContent = 'Please save separate competition results for each category. Selected athletes belong to: ' + selectedCategories.join(', ') + '.';
                 return;
             }
+
             const competitionCategory = selectedCategories[0];
             const categoryInput = document.getElementById('competition-category');
             if (categoryInput.value.trim() && normalizeAthleteCategory(categoryInput.value) !== normalizeAthleteCategory(competitionCategory)) {
                 status.textContent = 'The selected athletes are in ' + competitionCategory + '. Please correct the competition category before saving.';
                 return;
             }
-            categoryInput.value = competitionCategory;
-            const detailedScores = collectCompetitionDetailScores(selectedAthletes);
-            const payload = {
-                detailed_scores: detailedScores,
-                competition_name: document.getElementById('competition-name').value.trim(),
-                competition_date: document.getElementById('competition-date').value || null,
-                modality: document.getElementById('competition-modality').value,
-                category: competitionCategory,
-                event_name: document.getElementById('competition-event-name').value.trim() || null,
-                official_score: document.getElementById('competition-score').value === '' ? null : Number(document.getElementById('competition-score').value),
-                placement: document.getElementById('competition-placement').value.trim() || null,
-                medal: document.getElementById('competition-medal').value || null,
-                is_published: document.getElementById('competition-publish').checked,
-                created_by: (await client.auth.getUser()).data.user.id
-            };
-            status.textContent = 'Saving official result…';
+
+            competitionSaveInProgress = true;
+            if (submitButton) {
+                submitButton.disabled = true;
+                submitButton.textContent = 'Saving result…';
+                submitButton.classList.add('opacity-60', 'cursor-not-allowed');
+            }
+            status.textContent = 'Saving official result securely…';
+
             try {
-                const inserted = await client.from('artistic_competition_events').insert(payload).select('id').single();
-                if (inserted.error) throw inserted.error;
-                const links = selectedAthletes.map(function(athleteId) { return { event_id: inserted.data.id, athlete_id: athleteId }; });
-                const linked = await client.from('artistic_competition_participants').insert(links);
-                if (linked.error) {
-                    await client.from('artistic_competition_events').delete().eq('id', inserted.data.id);
-                    throw linked.error;
-                }
+                categoryInput.value = competitionCategory;
+                const detailedScores = collectCompetitionDetailScores(selectedAthletes);
+                const payload = {
+                    detailed_scores: detailedScores,
+                    competition_name: document.getElementById('competition-name').value.trim(),
+                    competition_date: document.getElementById('competition-date').value || null,
+                    modality: selectedModality,
+                    category: competitionCategory,
+                    event_name: document.getElementById('competition-event-name').value.trim() || null,
+                    official_score: document.getElementById('competition-score').value === '' ? null : Number(document.getElementById('competition-score').value),
+                    placement: document.getElementById('competition-placement').value.trim() || null,
+                    medal: document.getElementById('competition-medal').value || null,
+                    is_published: document.getElementById('competition-publish').checked
+                };
+
+                const saved = await client.rpc('save_artistic_competition_result', {
+                    p_event: payload,
+                    p_athlete_ids: selectedAthletes
+                });
+                if (saved.error) throw saved.error;
+                if (!saved.data) throw new Error('The database did not confirm the saved result. Your form has been kept; please try again.');
+
+                // The database function writes the event and all athlete links in one
+                // transaction. Only clear the form after that transaction succeeds.
                 document.getElementById('competition-entry-form').reset();
                 document.querySelectorAll('input[name="competition-athlete"]').forEach(function(input) { input.checked = false; });
                 status.textContent = 'Official result saved and linked to ' + selectedAthletes.length + ' athlete(s).';
-                const session = (await client.auth.getSession()).data.session;
-                if (session) await loadAthletePortal(session);
+
+                // Refresh athlete profiles separately: a refresh problem must never turn
+                // a successfully saved result into a reported save failure.
+                try {
+                    const sessionResult = await client.auth.getSession();
+                    if (sessionResult.error) throw sessionResult.error;
+                    if (sessionResult.data.session) {
+                        const refreshed = await loadAthletePortal(sessionResult.data.session, true);
+                        if (!refreshed) {
+                            status.textContent = 'Result saved and linked to ' + selectedAthletes.length + ' athlete(s). The profiles could not refresh; use Retry loading records. Your result is saved.';
+                        } else {
+                            status.textContent = 'Official result saved and linked to ' + selectedAthletes.length + ' athlete(s).';
+                        }
+                    }
+                } catch (refreshError) {
+                    status.textContent = 'Result saved and linked to ' + selectedAthletes.length + ' athlete(s). Profile refresh failed, but your result is saved. ' +
+                        (refreshError && refreshError.message ? refreshError.message : '');
+                }
             } catch (error) {
-                status.textContent = error.message || 'Could not save the competition result.';
+                status.textContent = error && error.message ? error.message : 'Could not save the competition result. Your form has been kept.';
+            } finally {
+                competitionSaveInProgress = false;
+                if (submitButton) {
+                    submitButton.disabled = false;
+                    submitButton.textContent = 'Save official result';
+                    submitButton.classList.remove('opacity-60', 'cursor-not-allowed');
+                }
             }
         }
 
