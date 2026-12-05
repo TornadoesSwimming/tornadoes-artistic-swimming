@@ -146,6 +146,43 @@
 .hybrid-note { background:linear-gradient(135deg,#fff7ed,#fffbeb); border:1px solid #fed7aa; }
 </style>
 
+<style id="jamunited-interactive-roadmap">
+.jamunited-roadmap{background:radial-gradient(ellipse at 50% -20%,rgba(20,184,166,.22),transparent 55%),linear-gradient(145deg,#061a2a,#082e3b 55%,#071827);border:1px solid rgba(45,212,191,.38);box-shadow:0 22px 55px rgba(2,8,23,.28),inset 0 1px 0 rgba(255,255,255,.08)}
+.jamunited-steps{display:grid;grid-template-columns:1fr;gap:12px}
+.jamunited-step{position:relative;border:1px solid rgba(94,234,212,.35);border-radius:16px;background:linear-gradient(125deg,rgba(13,58,72,.94),rgba(4,25,40,.98));color:#f8fafc;overflow:hidden;box-shadow:0 10px 24px rgba(0,0,0,.2),inset 0 1px 0 rgba(255,255,255,.1);transition:border-color .2s,transform .2s,box-shadow .2s}
+.jamunited-step:hover{border-color:rgba(45,212,191,.8);transform:translateY(-2px);box-shadow:0 14px 30px rgba(0,0,0,.26),0 0 18px rgba(20,184,166,.12)}
+.jamunited-step[open]{border-color:#2dd4bf;box-shadow:0 0 0 1px rgba(45,212,191,.2),0 16px 34px rgba(0,0,0,.28)}
+.jamunited-step>summary{list-style:none;display:flex;align-items:center;gap:14px;padding:17px 18px;cursor:pointer;min-height:82px}
+.jamunited-step>summary::-webkit-details-marker{display:none}
+.jamunited-step-number{display:grid;place-items:center;flex:0 0 48px;height:48px;border-radius:13px;background:linear-gradient(145deg,#19c8c0,#087e89);border:1px solid rgba(204,251,241,.8);color:#fff;font-size:18px;font-weight:900;box-shadow:0 5px 16px rgba(20,184,166,.3),inset 0 1px 0 rgba(255,255,255,.45)}
+.jamunited-step-heading{display:flex;flex:1;min-width:0;flex-direction:column;gap:4px}
+.jamunited-step-heading strong{font-size:16px;line-height:1.2;font-weight:900;letter-spacing:.015em}
+.jamunited-step-heading small{font-size:12px;line-height:1.4;color:#a7f3e8}
+.jamunited-toggle{position:relative;flex:0 0 28px;width:28px;height:28px;border-radius:50%;border:1px solid rgba(94,234,212,.65);background:rgba(13,148,136,.18)}
+.jamunited-toggle:before,.jamunited-toggle:after{content:"";position:absolute;left:8px;top:12px;width:10px;height:2px;background:#99f6e4;border-radius:2px}
+.jamunited-toggle:after{transform:rotate(90deg);transition:transform .2s}
+.jamunited-step[open] .jamunited-toggle:after{transform:rotate(0)}
+.jamunited-step-content{padding:0 20px 20px 80px;color:#dbeafe;font-size:14px;line-height:1.65;animation:jamunitedReveal .22s ease-out}
+.jamunited-step-content p{margin:0 0 10px}
+.jamunited-step-content ul{margin:8px 0 0;padding-left:19px;list-style:disc}
+.jamunited-step-content li{margin:5px 0}
+.jamunited-step-featured{border:1.5px solid #fb923c;background:linear-gradient(125deg,rgba(92,43,16,.72),rgba(4,25,40,.98));box-shadow:0 0 0 1px rgba(251,146,60,.15),0 12px 30px rgba(249,115,22,.12),inset 0 1px 0 rgba(255,255,255,.12)}
+.jamunited-step-featured .jamunited-step-number{background:linear-gradient(145deg,#fb923c,#c2410c);border-color:#fed7aa;box-shadow:0 5px 18px rgba(249,115,22,.3)}
+.jamunited-step-featured .jamunited-step-heading small{color:#fed7aa}
+.jamunited-step-featured .jamunited-toggle{border-color:rgba(251,146,60,.8)}
+.jamunited-step-featured .jamunited-toggle:before,.jamunited-step-featured .jamunited-toggle:after{background:#fed7aa}
+.jamunited-feature-note{padding:12px 14px;border-left:3px solid #fb923c;background:rgba(249,115,22,.12);border-radius:0 10px 10px 0;color:#fff7ed;font-weight:700}
+.jamunited-evaluation-grid{display:grid;grid-template-columns:1fr;gap:9px;margin:12px 0}
+.jamunited-evaluation-grid>div{padding:12px;border:1px solid rgba(251,146,60,.28);border-radius:12px;background:rgba(15,23,42,.35)}
+.jamunited-evaluation-grid strong{display:block;color:#fdba74;font-size:12px;letter-spacing:.12em;margin-bottom:4px}
+.jamunited-evaluation-grid p{margin:0;font-size:13px}
+.jamunited-roadmap-alert{display:flex;gap:14px;align-items:center;padding:15px 17px;border-radius:14px;border:1px solid rgba(251,146,60,.7);background:linear-gradient(100deg,rgba(124,45,18,.45),rgba(8,47,73,.7));color:#fff7ed;font-size:13px;line-height:1.55}
+.jamunited-roadmap-alert strong{color:#fdba74;letter-spacing:.1em;white-space:nowrap}
+@keyframes jamunitedReveal{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:translateY(0)}}
+@media(min-width:768px){.jamunited-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.jamunited-step-featured{grid-column:1/-1}.jamunited-evaluation-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:640px){.jamunited-step>summary{padding:14px 13px;gap:11px}.jamunited-step-number{flex-basis:42px;height:42px;font-size:16px}.jamunited-step-heading strong{font-size:14px}.jamunited-step-content{padding:0 14px 17px 66px;font-size:13px}.jamunited-roadmap-alert{align-items:flex-start;flex-direction:column;gap:5px}}
+@media(prefers-reduced-motion:reduce){.jamunited-step,.jamunited-step-content,.jamunited-toggle:after{transition:none;animation:none}}
+</style>
 <style id="tornadoes-mobile-responsive">
 /* Tornadoes Hub — mobile-first refinement */
 html { -webkit-text-size-adjust: 100%; }
@@ -318,6 +355,59 @@ body { overflow-x: hidden; }
     <p class="text-teal-100 mt-2">April 30 – May 2, 2027 · Coral Springs, Florida, USA</p>
     <div class="mt-5 inline-flex items-center gap-2 rounded-lg bg-orange-500 px-4 py-3 font-extrabold text-sm"><i class="fas fa-hourglass-end"></i> Parent response deadline: December 8, 2026</div>
   </div>
+  <section class="jamunited-roadmap rounded-2xl p-4 md:p-6 space-y-4" aria-labelledby="jamunited-roadmap-title">
+    <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-2">
+      <div>
+        <p class="text-xs font-extrabold uppercase tracking-[.22em] text-teal-300">The qualification pathway</p>
+        <h3 id="jamunited-roadmap-title" class="text-2xl md:text-3xl font-black text-white mt-1">JAMUNITED · Step by Step</h3>
+        <p class="text-sm text-slate-300 mt-1">Select each stage to read the full information.</p>
+      </div>
+      <p class="text-xs font-bold uppercase tracking-widest text-orange-300">Coral Springs 2027</p>
+    </div>
+    <div class="jamunited-steps">
+      <details class="jamunited-step">
+        <summary><span class="jamunited-step-number">01</span><span class="jamunited-step-heading"><strong>Parent Commitment</strong><small>December 8, 2026 · Response deadline</small></span><span class="jamunited-toggle" aria-hidden="true"></span></summary>
+        <div class="jamunited-step-content">
+          <p>Parents/guardians must confirm whether their athlete is interested and available to participate in the JAMUNITED selection process for Coral Springs 2027.</p>
+          <ul><li>Submit the Parent Information &amp; Commitment Form by <strong>December 8, 2026</strong>.</li><li>A YES response confirms the family's willingness to support the athlete's participation, regular attendance and required weekly training hours.</li><li>Families must also acknowledge the February 19–21 selection availability, travel support and financial responsibility if the athlete is selected.</li><li>If no response is received by the deadline, the athlete will be recorded as NOT PARTICIPATING and will not be included in the selection process.</li></ul>
+        </div>
+      </details>
+      <details class="jamunited-step">
+        <summary><span class="jamunited-step-number">02</span><span class="jamunited-step-heading"><strong>National Trials</strong><small>January 23, 2027 · National Trials &amp; CARIFTA Selection</small></span><span class="jamunited-toggle" aria-hidden="true"></span></summary>
+        <div class="jamunited-step-content">
+          <p>Athletes participate in the ASAJ National Trials and CARIFTA Selection milestone.</p>
+          <ul><li>Athletes present their routines and demonstrate their current competitive level.</li><li>Results provide an initial performance reference ahead of the JAMUNITED selection trials.</li><li>These National Trials are a separate milestone and do <strong>not</strong> confirm or guarantee selection for Coral Springs.</li></ul>
+        </div>
+      </details>
+      <details class="jamunited-step jamunited-step-featured">
+        <summary><span class="jamunited-step-number">03</span><span class="jamunited-step-heading"><strong>JAMUNITED Selection Trials</strong><small>February 19–21, 2027 · Main selection stage</small></span><span class="jamunited-toggle" aria-hidden="true"></span></summary>
+        <div class="jamunited-step-content">
+          <p class="jamunited-feature-note">This is the official Tornadoes selection process for the JAMUNITED team that will represent Jamaica at the Worldwide Invitational in Coral Springs, Florida.</p>
+          <div class="jamunited-evaluation-grid">
+            <div><strong>SOLO</strong><p>Athletes are evaluated individually for their Solo performance, readiness and suitability for the available competition entry.</p></div>
+            <div><strong>DUET</strong><p>Duet combinations are evaluated for performance, technical execution, readiness and suitability for the available competition entries.</p></div>
+            <div><strong>TEAM</strong><p>Athletes demonstrate individually, one by one, that they know and can perform the selected Team choreography. Coaches assess each athlete before confirming team membership.</p></div>
+          </div>
+          <p>All decisions are subject to official category eligibility, the number of entries permitted by the competition, athlete availability and the coaches' assessment.</p>
+        </div>
+      </details>
+      <details class="jamunited-step">
+        <summary><span class="jamunited-step-number">04</span><span class="jamunited-step-heading"><strong>Final Team Confirmation</strong><small>After February 21, 2027</small></span><span class="jamunited-toggle" aria-hidden="true"></span></summary>
+        <div class="jamunited-step-content">
+          <p>After the selection trials, the coaching staff confirms the athletes and routines that will represent Jamaica.</p>
+          <ul><li>Final decisions are based on the February evaluations and coaches' assessment.</li><li>Selections must comply with the official competition categories and entry limits.</li><li>Families will be informed of the athlete's selection status and the next preparation requirements.</li></ul>
+        </div>
+      </details>
+      <details class="jamunited-step">
+        <summary><span class="jamunited-step-number">05</span><span class="jamunited-step-heading"><strong>Competition Preparation</strong><small>April 30 – May 2, 2027 · Coral Springs, Florida</small></span><span class="jamunited-toggle" aria-hidden="true"></span></summary>
+        <div class="jamunited-step-content">
+          <p>Selected JAMUNITED athletes continue their preparation for the 2027 Worldwide Invitational at the Coral Springs Aquatic Complex.</p>
+          <ul><li>Competition dates: <strong>April 30 – May 2, 2027</strong>.</li><li>Official entries deadline: <strong>April 12, 2027</strong>.</li><li>Families coordinate travel, accommodation, documentation and other personal expenses.</li><li>Coaches will communicate the final training, music submission and competition arrangements.</li></ul>
+        </div>
+      </details>
+    </div>
+    <div class="jamunited-roadmap-alert"><strong>IMPORTANT</strong><span>Participation in the January National Trials does not guarantee selection for JAMUNITED. Final selection takes place during the February 19–21, 2027 trials, based on athlete performance, readiness and the coaches' assessment.</span></div>
+  </section>
   <div class="grid md:grid-cols-2 gap-4">
     <div class="bg-white rounded-xl border border-slate-200 p-5"><h3 class="font-extrabold text-slate-900"><i class="fas fa-location-dot text-teal-600 mr-2"></i>Competition details</h3><p class="text-sm mt-3 text-slate-700"><strong>Official event:</strong> 2027 Novice, Intermediate, 12-U &amp; Youth Age Group &amp; Athletes with Disabilities Worldwide Invitational.</p><p class="text-sm mt-2 text-slate-700"><strong>Venue:</strong> Coral Springs Aquatic Complex, 12441 Royal Palm Blvd, Coral Springs, FL 33065.</p><p class="text-sm mt-2 text-slate-700"><strong>Host:</strong> Coral Springs Aquacades Synchro Team. Sanctioned by USA Artistic Swimming.</p><p class="text-sm mt-2 text-slate-700"><strong>Entries deadline:</strong> April 12, 2027.</p></div>
     <div class="bg-white rounded-xl border border-slate-200 p-5"><h3 class="font-extrabold text-slate-900"><i class="fas fa-calendar-days text-teal-600 mr-2"></i>Important dates</h3><ul class="text-sm text-slate-700 mt-3 space-y-2"><li><strong>Dec 8, 2026:</strong> Parent commitment form deadline.</li><li><strong>Jan 23, 2027:</strong> ASAJ National Trials and CARIFTA Selection.</li><li><strong>Feb 19–21, 2027:</strong> Coral Springs Selection.</li><li><strong>Apr 12, 2027:</strong> Official entries deadline.</li><li><strong>Apr 18, 2027:</strong> Music upload deadline.</li><li><strong>Apr 30–May 2, 2027:</strong> Competition.</li><li><strong>Apr 26, 2027:</strong> Coaches meeting by Zoom, 8:00 PM EST.</li></ul></div>
