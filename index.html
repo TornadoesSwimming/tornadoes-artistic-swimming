@@ -6,7 +6,80 @@
 <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
 <title>Tornadoes Artistic Swimming Roster &amp; AI Portal</title>
 <!-- Tailwind CSS -->
-<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.tailwindcss.com">
+        const JAMUNITED_DEADLINE = new Date('2026-12-09T00:00:00-05:00');
+        let jamunitedInitialized = false;
+        let jamunitedStaff = false;
+        async function initJamunited2027() {
+            const client = getTornadoesPortalClient();
+            const sessionResult = await client.auth.getSession();
+            const parentArea = document.getElementById('jamunited-parent-area');
+            const adminArea = document.getElementById('jamunited-admin-area');
+            if (sessionResult.error || !sessionResult.data.session) {
+                parentArea.innerHTML = '<div class="rounded-lg bg-amber-50 border border-amber-200 p-4 text-sm text-amber-900">Please sign in to the Athlete Profile portal to access your family commitment form. <button class="underline font-bold" onclick="switchTab(\'athlete-profile\')">Open parent login</button></div>';
+                adminArea.classList.add('hidden');
+                return;
+            }
+            const user = sessionResult.data.session.user;
+            const staff = await client.from('artistic_portal_staff').select('role').eq('user_id',user.id).eq('is_active',true).maybeSingle();
+            if (staff.error) throw staff.error;
+            jamunitedStaff = !!staff.data && ['admin','coach'].includes(staff.data.role);
+            if (jamunitedStaff) {
+                parentArea.innerHTML = '<p class="text-sm text-slate-600">Staff access: use the administration table below to review all athlete responses. To test a parent form, sign in with a linked guardian account.</p>';
+                adminArea.classList.remove('hidden');
+                await loadJamunitedAdmin();
+                return;
+            }
+            adminArea.classList.add('hidden');
+            const profiles = await client.from('artistic_athlete_profiles').select('id,full_name,category').eq('is_active',true).order('full_name');
+            if (profiles.error) throw profiles.error;
+            if (!profiles.data || !profiles.data.length) {
+                parentArea.innerHTML = '<p class="text-sm text-slate-600">No athlete profiles are linked to this parent account. Please contact Tornadoes Administration.</p>';
+                return;
+            }
+            const existing = await client.from('artistic_jamunited_2027_commitments').select('*').in('athlete_id',profiles.data.map(a=>a.id));
+            if (existing.error) throw existing.error;
+            parentArea.innerHTML = profiles.data.map(a => {
+                const row=(existing.data||[]).find(x=>x.athlete_id===a.id);
+                const locked = new Date() >= JAMUNITED_DEADLINE;
+                if (locked && !row) return '<div class="border rounded-lg p-4 bg-slate-50"><strong>'+portalEscape(a.full_name)+'</strong><p class="text-xs text-slate-500">'+portalEscape(a.category||'')+'</p><p class="mt-2 text-sm font-bold text-rose-700">NO – Deadline passed. No response received by December 8, 2026.</p></div>';
+                return '<form class="border rounded-lg p-4 space-y-3" onsubmit="submitJamunitedCommitment(event,\''+portalEscape(a.id)+'\')"><div><strong>'+portalEscape(a.full_name)+'</strong><p class="text-xs text-slate-500">'+portalEscape(a.category||'')+'</p></div><label class="block text-sm font-semibold">Parent/guardian full name<input name="parent_name" required class="mt-1 w-full border rounded-lg p-2 font-normal" value="'+portalEscape(row?.parent_guardian_name||'')+'"></label><label class="block text-sm font-semibold">Email<input name="parent_email" type="email" required class="mt-1 w-full border rounded-lg p-2 font-normal" value="'+portalEscape(row?.parent_guardian_email||user.email||'')+'"></label><label class="block text-sm font-semibold">WhatsApp / phone<input name="parent_phone" class="mt-1 w-full border rounded-lg p-2 font-normal" value="'+portalEscape(row?.parent_guardian_phone||'')+'"></label><fieldset><legend class="text-sm font-semibold mb-2">Is your child interested in participating?</legend><label class="mr-4 text-sm"><input type="radio" name="interest" value="yes" required '+(row?.participation_interest==='yes'?'checked':'')+'> Yes, interested</label><label class="text-sm"><input type="radio" name="interest" value="no" '+(row?.participation_interest==='no'?'checked':'')+'> No, decline</label></fieldset><label class="flex gap-2 text-sm items-start"><input type="checkbox" name="training" required '+(row?.confirms_training_commitment?'checked':'')+'><span>I understand that my child must attend regularly and meet the weekly training hours required for her category.</span></label><label class="flex gap-2 text-sm items-start"><input type="checkbox" name="evaluation" required '+(row?.confirms_jan23_availability?'checked':'')+'><span>I confirm that my child is available for the January 23, 2027 evaluation.</span></label><label class="flex gap-2 text-sm items-start"><input type="checkbox" name="criteria" required '+(row?.acknowledges_selection_criteria?'checked':'')+'><span>I understand that placing 1st or 2nd at the January 23 evaluation is required to be considered, and that selection is not guaranteed.</span></label><label class="block text-sm font-semibold">Comments (optional)<textarea name="comments" rows="2" class="mt-1 w-full border rounded-lg p-2 font-normal">'+portalEscape(row?.parent_comments||'')+'</textarea></label><p class="text-xs text-slate-500">Submitting confirms interest/decline and the commitment criteria. Final selection remains a coaching decision.</p><button type="submit" class="rounded-lg bg-teal-700 text-white px-4 py-2 font-bold text-sm">'+(row?'Update response':'Submit commitment')+'</button><span data-jam-status class="text-xs ml-2"></span></form>';
+            }).join('');
+        }
+        async function submitJamunitedCommitment(event, athleteId) {
+            event.preventDefault();
+            const form=event.currentTarget, button=form.querySelector('button[type=submit]'), status=form.querySelector('[data-jam-status]');
+            if(new Date()>=JAMUNITED_DEADLINE){status.textContent='The December 8 deadline has passed.';return;}
+            button.disabled=true; status.textContent='Saving…';
+            try {
+                const client=getTornadoesPortalClient();
+                const auth=await client.auth.getUser(); if(auth.error||!auth.data.user) throw auth.error||new Error('Please sign in again.');
+                const payload={athlete_id:athleteId,parent_guardian_name:form.elements.parent_name.value.trim(),parent_guardian_email:form.elements.parent_email.value.trim().toLowerCase(),parent_guardian_phone:form.elements.parent_phone.value.trim()||null,participation_interest:form.elements.interest.value,confirms_training_commitment:form.elements.training.checked,confirms_jan23_availability:form.elements.evaluation.checked,acknowledges_selection_criteria:form.elements.criteria.checked,parent_comments:form.elements.comments.value.trim()||null,submitted_by:auth.data.user.id,updated_at:new Date().toISOString()};
+                const saved=await client.from('artistic_jamunited_2027_commitments').upsert(payload,{onConflict:'athlete_id'}); if(saved.error) throw saved.error;
+                status.textContent='Response saved successfully.';
+            } catch(error){status.textContent=error.message||'Unable to save response.';} finally{button.disabled=false;}
+        }
+        async function loadJamunitedAdmin(){
+            const client=getTornadoesPortalClient(), status=document.getElementById('jamunited-admin-status'), body=document.getElementById('jamunited-admin-rows');
+            status.textContent='Loading…';
+            try{
+                const [athletes, responses]=await Promise.all([
+                    client.from('artistic_athlete_profiles').select('id,full_name,category').eq('is_active',true).order('full_name'),
+                    client.from('artistic_jamunited_2027_commitments').select('*')
+                ]);
+                if(athletes.error) throw athletes.error; if(responses.error) throw responses.error;
+                const passed=new Date()>=JAMUNITED_DEADLINE;
+                body.innerHTML=(athletes.data||[]).map(a=>{
+                    const r=(responses.data||[]).find(x=>x.athlete_id===a.id);
+                    const answer=r?(r.participation_interest==='yes'?'YES – Confirmed':'NO – Declined'):(passed?'NO – No response (deadline passed)':'PENDING');
+                    const training=r?(r.confirms_training_commitment?'Confirmed':'Not confirmed'):'—';
+                    return '<tr class="border-t border-slate-700"><td class="p-2 font-semibold">'+portalEscape(a.full_name)+'</td><td class="p-2">'+portalEscape(a.category||'')+'</td><td class="p-2">'+answer+'</td><td class="p-2">'+training+'</td><td class="p-2">Pending coach evaluation</td><td class="p-2">Under review</td></tr>';
+                }).join('');
+                status.textContent='Deadline: December 8, 2026 · '+(athletes.data||[]).length+' athletes · '+(responses.data||[]).length+' submitted responses.';
+            }catch(error){status.textContent=error.message||'Could not load responses.';}
+        }
+
+</script>
 <!-- FontAwesome Icons -->
 <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet"/>
 <!-- Google Fonts -->
@@ -210,10 +283,55 @@ body { overflow-x: hidden; }
 <button class="tab-btn px-3.5 py-2 text-xs sm:text-sm font-bold rounded-lg bg-slate-200 text-slate-700 hover:bg-slate-300 flex items-center gap-2" id="tab-drive-hub" onclick="switchTab('drive-hub')">
 <i class="fab fa-google-drive text-blue-500"></i> Resource Hub &amp; Drive
             </button>
+<button class="tab-btn px-3.5 py-2 text-xs sm:text-sm font-bold rounded-lg bg-slate-200 text-slate-700 hover:bg-slate-300 flex items-center gap-2" id="tab-jamunited-2027" onclick="switchTab('jamunited-2027')"><i class="fas fa-plane-departure text-orange-500"></i> JAMUNITED 2027</button>
 <button class="tab-btn px-3.5 py-2 text-xs sm:text-sm font-bold rounded-lg bg-slate-200 text-slate-700 hover:bg-slate-300 flex items-center gap-2" id="tab-athlete-profile" onclick="switchTab('athlete-profile')">
 <i class="fas fa-user-shield text-emerald-600"></i> Athlete Profile
 </button>
 </div>
+<div class="tab-section hidden space-y-6" id="section-jamunited-2027">
+  <div class="rounded-2xl overflow-hidden shadow-md bg-gradient-to-r from-slate-950 via-teal-900 to-slate-900 text-white p-6 md:p-8">
+    <div class="text-xs font-extrabold uppercase tracking-widest text-orange-300">Tornadoes Artistic Swimming · Parent Information</div>
+    <h2 class="text-2xl md:text-3xl font-black mt-2">JAMUNITED 2027 – Coral Springs Invitational</h2>
+    <p class="text-teal-100 mt-2">April 30 – May 2, 2027 · Coral Springs, Florida, USA</p>
+    <div class="mt-5 inline-flex items-center gap-2 rounded-lg bg-orange-500 px-4 py-3 font-extrabold text-sm"><i class="fas fa-hourglass-end"></i> Parent response deadline: December 8, 2026</div>
+  </div>
+  <div class="grid md:grid-cols-2 gap-4">
+    <div class="bg-white rounded-xl border border-slate-200 p-5"><h3 class="font-extrabold text-slate-900"><i class="fas fa-location-dot text-teal-600 mr-2"></i>Competition details</h3><p class="text-sm mt-3 text-slate-700"><strong>Official event:</strong> 2027 Novice, Intermediate, 12-U &amp; Youth Age Group &amp; Athletes with Disabilities Worldwide Invitational.</p><p class="text-sm mt-2 text-slate-700"><strong>Venue:</strong> Coral Springs Aquatic Complex, 12441 Royal Palm Blvd, Coral Springs, FL 33065.</p><p class="text-sm mt-2 text-slate-700"><strong>Host:</strong> Coral Springs Aquacades Synchro Team. Sanctioned by USA Artistic Swimming.</p><p class="text-sm mt-2 text-slate-700"><strong>Entries deadline:</strong> April 12, 2027.</p></div>
+    <div class="bg-white rounded-xl border border-slate-200 p-5"><h3 class="font-extrabold text-slate-900"><i class="fas fa-calendar-days text-teal-600 mr-2"></i>Important dates</h3><ul class="text-sm text-slate-700 mt-3 space-y-2"><li><strong>Dec 8, 2026:</strong> Parent commitment form deadline.</li><li><strong>Jan 23, 2027:</strong> Tornadoes selection evaluation.</li><li><strong>Apr 12, 2027:</strong> Official entries deadline.</li><li><strong>Apr 18, 2027:</strong> Music upload deadline.</li><li><strong>Apr 30–May 2, 2027:</strong> Competition.</li><li><strong>Apr 26, 2027:</strong> Coaches meeting by Zoom, 8:00 PM EST.</li></ul></div>
+  </div>
+  <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+    <h3 class="font-extrabold text-slate-900"><i class="fas fa-medal text-orange-500 mr-2"></i>Categories and eligibility</h3>
+    <p class="text-sm text-slate-700">Tornadoes is considering athletes in Novice, Intermediate, 12&amp;U and Youth (13–15). The official meet divisions and age eligibility must be confirmed by the coaches against the athlete’s date of birth and competition experience. Local club categories do not automatically guarantee eligibility for an official meet division.</p>
+    <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 text-sm"><div class="rounded-lg bg-teal-50 p-3"><strong>Novice</strong><p class="mt-1 text-slate-600">Athletes who started artistic swimming within the last year.</p></div><div class="rounded-lg bg-blue-50 p-3"><strong>Intermediate</strong><p class="mt-1 text-slate-600">Athletes with over one year of experience who are not yet ready for higher-level qualification events.</p></div><div class="rounded-lg bg-violet-50 p-3"><strong>12&amp;U Age Group</strong><p class="mt-1 text-slate-600">Age-group athletes; official age band and eligibility subject to meet rules.</p></div><div class="rounded-lg bg-orange-50 p-3"><strong>Youth 13–15</strong><p class="mt-1 text-slate-600">Youth age-group athletes; official eligibility subject to meet rules.</p></div></div>
+  </div>
+  <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+    <h3 class="font-extrabold text-slate-900"><i class="fas fa-person-swimming text-teal-600 mr-2"></i>Events and technical preparation</h3>
+    <p class="text-sm text-slate-700">Possible events include Solo, Duet, Mixed Duet, Trio, Team and Combo. Actual entries and combinations depend on athlete eligibility, readiness, available swimmers and coaching decisions.</p>
+    <div class="grid md:grid-cols-2 gap-4 text-sm"><div class="rounded-lg bg-slate-50 p-4"><strong>Novice – required elements</strong><ul class="list-disc ml-5 mt-2 text-slate-700 space-y-1"><li>316 Kipnus – DD 1.4</li><li>100 Bent Knee Alternate – DD 1.1</li><li>358 Snapping Turtle – DD 1.7</li><li>460 Oyster – DD 1.2</li></ul><p class="text-xs text-slate-500 mt-2">Elements performed simultaneously, in the same direction and order; no mirror actions. One optional free hybrid; no acrobatic lifts/moves.</p></div><div class="rounded-lg bg-slate-50 p-4"><strong>Intermediate – required elements</strong><ul class="list-disc ml-5 mt-2 text-slate-700 space-y-1"><li>348e Tower Spinning 360° (DD 2.0) or 348 Tower (DD 1.9)</li><li>423 Ariana (DD 2.5) or 420 Back Walkover (DD 1.9)</li><li>301 Barracuda (DD 1.8)</li></ul><p class="text-xs text-slate-500 mt-2">Required elements stand alone; additional hybrid/acrobatic limits depend on event. Coaches will confirm the applicable routine rules.</p></div></div>
+    <p class="text-xs text-slate-500">This is a parent-friendly summary, not a replacement for the official meet announcement and complete technical rules. Coaches will confirm each athlete’s applicable requirements.</p>
+  </div>
+  <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-2">
+    <h3 class="font-extrabold text-slate-900"><i class="fas fa-clipboard-check text-orange-500 mr-2"></i>Tornadoes selection and commitment criteria</h3>
+    <ul class="list-disc ml-5 text-sm text-slate-700 space-y-2"><li>Parents must submit the commitment form by <strong>December 8, 2026</strong>.</li><li>Athletes who confirm interest are expected to attend regularly and meet the required weekly training hours for their category.</li><li>At the January 23, 2027 evaluation, an athlete must place <strong>1st or 2nd</strong> to be considered for selection.</li><li>Athletes must demonstrate the technical preparation required for their applicable Coral Springs category.</li><li>Final selection is not guaranteed. It depends on evaluation results, official category eligibility, readiness and available routine combinations.</li></ul>
+    <div class="rounded-lg bg-amber-50 border border-amber-200 p-4 text-sm text-amber-900"><strong>Important deadline policy:</strong> Any parent/guardian who does not submit this form by December 8, 2026 will be considered to have declined participation. The athlete will be recorded as NOT PARTICIPATING and will not be included in the Coral Springs 2027 selection process.</div>
+  </div>
+  <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-2">
+    <h3 class="font-extrabold text-slate-900"><i class="fas fa-plane text-teal-600 mr-2"></i>Travel, logistics and fees</h3>
+    <ul class="list-disc ml-5 text-sm text-slate-700 space-y-1"><li>International teams must provide an official federation authorization letter to meet manager Ashley Johnson.</li><li>Visa support may be requested through the meet manager / USA Artistic Swimming process.</li><li>Music must be MP3 without lock and uploaded by April 18, 2027.</li><li>Each federation/team must provide three volunteers per day, each available for at least one event.</li><li>Athlete lunch is included on Sunday only in the sponsor fee. Concessions are available.</li><li>Gel station provides hot water only. Athletes must bring their own tools. Washing gel out at the facility carries a US$100 penalty per incident.</li></ul>
+    <p class="text-sm text-slate-700 mt-3"><strong>Published fees need organizer confirmation:</strong> the announcement lists a sponsor fee of US$45 per competitor on one page and US$50 in its financial summary. Entry fee is US$12 per competitor per routine. Tent rental is US$150. We will confirm the sponsor fee before treating it as final. Flights, accommodation, local transport, documentation and other personal expenses are separate and must be budgeted by families.</p>
+  </div>
+  <div class="bg-white rounded-xl border-2 border-teal-200 p-5 space-y-4">
+    <div><h3 class="font-extrabold text-xl text-slate-900">Parent Information &amp; Commitment Form</h3><p class="text-sm text-slate-600 mt-1">Sign in through the Athlete Profile portal first. The form will only show athletes linked to your parent/guardian account.</p></div>
+    <div id="jamunited-parent-area"><button type="button" onclick="switchTab('athlete-profile')" class="rounded-lg bg-teal-700 text-white px-4 py-2 font-bold text-sm">Go to Parent Login</button></div>
+  </div>
+  <div id="jamunited-admin-area" class="hidden bg-slate-900 text-white rounded-xl p-5 space-y-4">
+    <div><h3 class="text-xl font-extrabold">JAMUNITED 2027 – Administration</h3><p class="text-sm text-slate-300">Private staff overview. No-response athletes are treated as NO after the deadline.</p></div>
+    <div id="jamunited-admin-status" class="text-sm text-slate-300">Loading commitment status…</div>
+    <div class="overflow-x-auto"><table class="w-full text-sm text-left"><thead class="text-xs uppercase text-teal-200"><tr><th class="p-2">Athlete</th><th class="p-2">Category</th><th class="p-2">Parent response</th><th class="p-2">Training commitment</th><th class="p-2">Jan 23 evaluation</th><th class="p-2">Selection</th></tr></thead><tbody id="jamunited-admin-rows"></tbody></table></div>
+    <p class="text-xs text-slate-400">Evaluation and selection fields are administrative tracking placeholders. Coaches/admin must record those decisions separately; parent submissions cannot edit them.</p>
+  </div>
+</div>
+
 <div class="tab-section space-y-6" id="section-roster">
 <div class="bg-gradient-to-r from-orange-500 to-amber-600 text-white rounded-xl p-5 shadow-md flex flex-col md:flex-row justify-between items-center gap-4">
 <div>
@@ -4541,6 +4659,9 @@ const buildAssessmentChart = function(title, chartItems) {
             }
             if (tabId === 'athlete-profile') {
                 initAthletePortal();
+            }
+            if (tabId === 'jamunited-2027') {
+                initJamunited2027();
             }
         }
 
