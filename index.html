@@ -15,15 +15,21 @@
             return '<div class="rounded-xl border border-teal-200 bg-teal-50 p-4 space-y-4"><div><p class="font-bold text-teal-950 text-lg">Parent / Guardian Commitment Form — Preview</p><p class="text-sm text-teal-900">Read-only preview for Tornadoes staff. This does not submit or change any athlete record.</p></div><div class="rounded-lg bg-white border border-slate-200 p-4 space-y-3"><p class="font-bold text-slate-900">Athlete</p><p class="text-sm text-slate-600">Athlete name and category appear here for each linked family account.</p><label class="block text-sm font-semibold">Parent/guardian full name<input disabled placeholder="Enter parent/guardian full name" class="mt-1 w-full border rounded-lg p-2 font-normal bg-slate-50"></label><label class="block text-sm font-semibold">Email<input disabled placeholder="Enter email address" class="mt-1 w-full border rounded-lg p-2 font-normal bg-slate-50"></label><label class="block text-sm font-semibold">WhatsApp / phone<input disabled placeholder="Enter contact number" class="mt-1 w-full border rounded-lg p-2 font-normal bg-slate-50"></label><fieldset class="space-y-2"><legend class="text-sm font-semibold">Is your child interested in participating?</legend><label class="block text-sm"><input type="radio" disabled> Yes, interested</label><label class="block text-sm"><input type="radio" disabled> No, decline</label></fieldset><label class="flex gap-2 text-sm"><input type="checkbox" disabled><span>I understand that my child must attend regularly and meet the weekly training hours required for her category.</span></label><label class="flex gap-2 text-sm"><input type="checkbox" disabled><span>I confirm that my child is available for the January 23, 2027 evaluation.</span></label><label class="flex gap-2 text-sm"><input type="checkbox" disabled><span>I understand the selection process: January 23 results determine the gold-medal Team routine by category and the priority order for Solo/Duet nominations, subject to available competition entries and athlete availability. Team athletes are selected separately at the February 19–21 trial after demonstrating the choreography individually. Being part of the winning Team routine does not guarantee selection.</span></label><div class="border-t pt-3 space-y-3"><p class="font-bold text-slate-800 text-sm">Coral Springs travel and availability</p><label class="flex gap-2 text-sm"><input type="checkbox" disabled><span>I confirm that my child is available for the Coral Springs Selection on February 19–21, 2027.</span></label><label class="flex gap-2 text-sm"><input type="checkbox" disabled><span>I am willing to organize and support my child’s travel to Coral Springs, Florida, if selected.</span></label><label class="flex gap-2 text-sm"><input type="checkbox" disabled><span>I understand that the family is responsible for the costs associated with travel and participation in the competition.</span></label></div><label class="block text-sm font-semibold">Comments (optional)<textarea disabled rows="2" placeholder="Additional comments" class="mt-1 w-full border rounded-lg p-2 font-normal bg-slate-50"></textarea></label><p class="text-xs text-slate-500">Submitting confirms interest/decline and the commitment criteria. Final selection remains a coaching decision.</p><button type="button" disabled class="rounded-lg bg-teal-700 text-white px-4 py-2 font-bold text-sm opacity-50">Submit commitment — preview only</button></div></div>';
         }
         async function initJamunited2027() {
-            const client = getTornadoesPortalClient();
-            const sessionResult = await client.auth.getSession();
             const parentArea = document.getElementById('jamunited-parent-area');
             const adminArea = document.getElementById('jamunited-admin-area');
+            if (!parentArea || !adminArea) return;
+            // Render the read-only preview immediately; it must not depend on Supabase auth.
             parentArea.innerHTML = renderJamunitedStaffFormPreview();
-            if (sessionResult.error || !sessionResult.data.session) {
-                adminArea.classList.add('hidden');
+            adminArea.classList.add('hidden');
+            let client, sessionResult;
+            try {
+                client = getTornadoesPortalClient();
+                sessionResult = await client.auth.getSession();
+            } catch (error) {
+                console.error('JAMUNITED preview is visible, but staff data could not be loaded:', error);
                 return;
             }
+            if (sessionResult.error || !sessionResult.data.session) return;
             const user = sessionResult.data.session.user;
             const staff = await client.from('artistic_portal_staff').select('role').eq('user_id',user.id).eq('is_active',true).maybeSingle();
             if (staff.error) throw staff.error;
