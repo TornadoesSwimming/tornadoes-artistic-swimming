@@ -60,6 +60,21 @@
                 status.textContent='Response saved successfully.';
             } catch(error){status.textContent=error.message||'Unable to save response.';} finally{button.disabled=false;}
         }
+        async function saveJamunitedAdminField(responseId, field, value) {
+            if (!jamunitedStaff || !responseId || !['jan23_evaluation_place','selection_status'].includes(field)) return;
+            const update={updated_at:new Date().toISOString()};
+            if(field==='jan23_evaluation_place') {
+                update[field]=value===''?null:Number(value);
+                if(update[field]!==null && (!Number.isInteger(update[field]) || update[field]<1 || update[field]>99)) { alert('Enter a valid placing.'); return; }
+            } else {
+                if(!['under_review','selected','not_selected'].includes(value)) return;
+                update[field]=value;
+            }
+            const saved=await getTornadoesPortalClient().from('artistic_jamunited_2027_commitments').update(update).eq('id',responseId);
+            if(saved.error) alert(saved.error.message||'Could not save the administrative update.');
+            else document.getElementById('jamunited-admin-status').textContent='Administrative update saved.';
+        }
+
         async function loadJamunitedAdmin(){
             const client=getTornadoesPortalClient(), status=document.getElementById('jamunited-admin-status'), body=document.getElementById('jamunited-admin-rows');
             status.textContent='Loading…';
@@ -74,7 +89,9 @@
                     const r=(responses.data||[]).find(x=>x.athlete_id===a.id);
                     const answer=r?(r.participation_interest==='yes'?'YES – Confirmed':'NO – Declined'):(passed?'NO – No response (deadline passed)':'PENDING');
                     const training=r?(r.confirms_training_commitment?'Confirmed':'Not confirmed'):'—';
-                    return '<tr class="border-t border-slate-700"><td class="p-2 font-semibold">'+portalEscape(a.full_name)+'</td><td class="p-2">'+portalEscape(a.category||'')+'</td><td class="p-2">'+answer+'</td><td class="p-2">'+training+'</td><td class="p-2">Pending coach evaluation</td><td class="p-2">Under review</td></tr>';
+                    const place = r && r.jan23_evaluation_place ? r.jan23_evaluation_place : '';
+                    const selection = r && r.selection_status ? r.selection_status : 'under_review';
+                    return '<tr class="border-t border-slate-700"><td class="p-2 font-semibold">'+portalEscape(a.full_name)+'</td><td class="p-2">'+portalEscape(a.category||'')+'</td><td class="p-2">'+answer+'</td><td class="p-2">'+training+'</td><td class="p-2"><input aria-label="January 23 placing" type="number" min="1" max="99" value="'+place+'" '+(r?'':'disabled')+' onchange="saveJamunitedAdminField(\''+(r?r.id:'')+'\',\'jan23_evaluation_place\',this.value)" class="w-16 rounded p-1 text-slate-900" placeholder="—"></td><td class="p-2"><select '+(r?'':'disabled')+' onchange="saveJamunitedAdminField(\''+(r?r.id:'')+'\',\'selection_status\',this.value)" class="rounded p-1 text-slate-900"><option value="under_review" '+(selection==='under_review'?'selected':'')+'>Under review</option><option value="selected" '+(selection==='selected'?'selected':'')+'>Selected</option><option value="not_selected" '+(selection==='not_selected'?'selected':'')+'>Not selected</option></select></td></tr>';
                 }).join('');
                 status.textContent='Deadline: December 8, 2026 · '+(athletes.data||[]).length+' athletes · '+(responses.data||[]).length+' submitted responses.';
             }catch(error){status.textContent=error.message||'Could not load responses.';}
