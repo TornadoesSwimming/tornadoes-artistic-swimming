@@ -147,6 +147,99 @@
  .category-summary-action i{grid-column:2;grid-row:1/3;width:1.7rem;height:1.7rem}
 }
 
+
+/* Tactile 3D category cards: raised surface, layered depth and clear touch cue. */
+.category-content-disclosure{
+  position:relative;
+  isolation:isolate;
+  overflow:visible !important;
+  border:1px solid rgba(255,255,255,.95) !important;
+  border-radius:22px !important;
+  background:linear-gradient(145deg,#ffffff 0%,var(--cat-header) 100%) !important;
+  box-shadow:
+    0 3px 0 var(--cat-border),
+    0 7px 0 rgba(35,55,75,.045),
+    0 13px 24px rgba(30,48,68,.10),
+    inset 0 1px 0 rgba(255,255,255,.95) !important;
+  transform:translateY(0);
+  transition:transform .22s ease,box-shadow .22s ease;
+}
+.category-content-disclosure:hover{
+  transform:translateY(-3px);
+  box-shadow:
+    0 4px 0 var(--cat-border),
+    0 9px 0 rgba(35,55,75,.045),
+    0 18px 30px rgba(30,48,68,.14),
+    inset 0 1px 0 rgba(255,255,255,.98) !important;
+}
+.category-content-summary{
+  position:relative;
+  min-height:112px;
+  padding:1.35rem 1.5rem !important;
+  border-radius:21px;
+  background:linear-gradient(135deg,rgba(255,255,255,.98),var(--cat-header) 72%,rgba(255,255,255,.88)) !important;
+  text-align:left;
+}
+.category-content-summary:after{
+  content:"";
+  position:absolute;
+  left:1.5rem; right:1.5rem; top:0;
+  height:3px;
+  border-radius:0 0 8px 8px;
+  background:linear-gradient(90deg,var(--cat-accent),transparent 78%);
+  opacity:.72;
+}
+.category-content-summary h3{
+  font-size:clamp(1.25rem,2vw,1.6rem) !important;
+  letter-spacing:-.035em;
+  text-shadow:0 1px 0 rgba(255,255,255,.9);
+}
+.category-click-prompt{
+  display:inline-flex !important;
+  align-items:center;
+  gap:.4rem;
+  width:max-content;
+  margin-top:.55rem !important;
+  padding:.38rem .72rem;
+  border:1px solid var(--cat-border);
+  border-radius:999px;
+  background:linear-gradient(180deg,#fff,var(--cat-header));
+  box-shadow:0 2px 0 var(--cat-border),0 4px 8px rgba(30,48,68,.07);
+  color:var(--cat-accent) !important;
+  font-size:.72rem !important;
+  font-weight:800 !important;
+  letter-spacing:.055em;
+  text-transform:uppercase;
+}
+.category-click-prompt:before{content:"↳";font-size:1rem;line-height:1}
+.category-content-summary > i{
+  width:2.8rem !important;height:2.8rem !important;flex-basis:2.8rem !important;
+  border:1px solid rgba(255,255,255,.95) !important;
+  background:linear-gradient(145deg,#fff,var(--cat-header)) !important;
+  box-shadow:0 3px 0 var(--cat-border),0 6px 12px rgba(30,48,68,.12),inset 0 1px 0 #fff !important;
+  font-size:1rem;
+}
+.category-content-disclosure[open]{
+  transform:none;
+  box-shadow:0 3px 0 var(--cat-border),0 9px 22px rgba(30,48,68,.09),inset 0 1px 0 #fff !important;
+}
+.category-content-disclosure[open] .category-content-summary{
+  border-radius:21px 21px 0 0;
+}
+.category-content-body{
+  border-radius:0 0 21px 21px;
+  background:linear-gradient(180deg,#fff 0%,#fcfdff 100%) !important;
+}
+@media(hover:none){
+ .category-content-disclosure:hover{transform:none}
+}
+@media(max-width:640px){
+ .category-content-summary{min-height:104px;padding:1.05rem !important}
+ .category-content-summary:after{left:1rem;right:1rem}
+ .category-click-prompt{font-size:.66rem !important}
+ .category-content-summary > i{width:2.45rem !important;height:2.45rem !important;flex-basis:2.45rem !important}
+}
+
 </style>
 
 <style id="tornadoes-club-category-colors">
