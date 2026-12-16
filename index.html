@@ -20,7 +20,25 @@
 }
 
         .tab-btn.active { background-color: #0d9488; color: white; }
-    </style>
+    
+/* Intermediate window: visual-only refresh; all technical content remains unchanged. */
+.intermediate-redesign { padding:clamp(1rem,2.5vw,2rem) !important; border:1px solid #cbd5e1 !important; border-top:6px solid #2563eb !important; border-radius:24px !important; background:linear-gradient(145deg,#f8fbff 0%,#eef5ff 34%,#ffffff 100%) !important; box-shadow:0 18px 48px rgba(30,64,175,.08); }
+.intermediate-redesign > .category-chip { background:#dbeafe; color:#1e40af; padding:.45rem .85rem; }
+.intermediate-redesign > h3 { color:#102a56; font-size:clamp(2rem,3vw,2.7rem); letter-spacing:-.045em; margin-top:.55rem; }
+.intermediate-redesign > p { max-width:75ch; line-height:1.7; }
+.intermediate-redesign > .grid:first-of-type { gap:1rem; }
+.intermediate-redesign > .grid:first-of-type > div { background:rgba(255,255,255,.82); border:1px solid #dbeafe; border-radius:16px; padding:1rem 1.15rem; }
+.intermediate-nav { display:flex; flex-wrap:wrap; gap:.55rem; margin:1.35rem 0 1.5rem; padding:.7rem; border:1px solid #dbeafe; border-radius:16px; background:rgba(255,255,255,.88); box-shadow:0 6px 18px rgba(30,64,175,.05); }
+.intermediate-nav a { display:inline-flex; align-items:center; gap:.5rem; padding:.65rem .9rem; border-radius:11px; background:#eff6ff; color:#1e40af; font-size:.86rem; font-weight:700; text-decoration:none; transition:background .18s ease,transform .18s ease; }
+.intermediate-nav a:hover { background:#dbeafe; transform:translateY(-1px); }
+.intermediate-panel { scroll-margin-top:1.25rem; border-width:1px !important; border-radius:20px !important; padding:clamp(1rem,2vw,1.5rem) !important; box-shadow:0 8px 24px rgba(15,23,42,.045); }
+.intermediate-panel h4 { letter-spacing:-.02em; }
+.intermediate-panel .grid > div, .intermediate-panel a.rounded-xl { transition:transform .18s ease,box-shadow .18s ease; }
+.intermediate-panel .grid > div:hover, .intermediate-panel a.rounded-xl:hover { transform:translateY(-2px); box-shadow:0 8px 20px rgba(15,23,42,.08); }
+.intermediate-panel img { max-height:520px; object-fit:contain; }
+@media(max-width:640px) { .intermediate-nav { display:grid; grid-template-columns:1fr 1fr; } .intermediate-nav a { justify-content:center; font-size:.78rem; padding:.65rem .45rem; } .intermediate-redesign { border-radius:18px !important; } }
+
+</style>
 
 <style id="tornadoes-club-category-colors">
 /* Tornadoes club palette: teal + orange + blue + purple */
@@ -1421,7 +1439,7 @@ body { overflow-x: hidden; }
 <div><strong>Progression</strong><p class="mt-1 text-slate-600">Athletes demonstrating skills beyond the intended Supernovice level may need to progress to Novice or Intermediate.</p></div>
 </div>
 <div class="mt-5 rounded-xl border p-5 bg-slate-50"><h4 class="text-xl font-bold">Foundation First. Progression Follows.</h4><p class="mt-2 text-slate-700">The first year is a crucial developmental year. Athletes develop alignment, body positions, pointed feet, sculling, coordination, water confidence, flexibility, strength and fundamental movement patterns that support more advanced figures, routines and competitive skills.</p></div>
-<div class="mt-5 rounded-xl border-2 border-amber-200 bg-amber-50 p-5">
+<div id="intermediate-foundation" class="mt-5 rounded-xl border-2 border-amber-200 bg-amber-50 p-5 intermediate-panel">
 <h4 class="text-xl font-bold text-teal-900">2026–2027 Supernovice Figures &amp; Training Elements</h4>
 <p class="mt-2 text-sm text-slate-700"><strong>Current season reference.</strong> These are the figures and elements being worked on by Tornadoes Supernovice athletes for the 2026–2027 season.</p>
 
@@ -1546,7 +1564,7 @@ body { overflow-x: hidden; }
 <p class="mt-3 text-xs text-teal-900">The existing Novice figure references above remain in place. #460 Oyster is listed here as a required routine element, not as a new figure-category entry.</p>
 </div>
 </article>
-<article class="rounded-2xl border p-6 category-intermediate">
+<article class="rounded-2xl border p-6 category-intermediate intermediate-redesign">
 <div class="category-chip category-chip-intermediate">🔵 BRIDGE TO ADVANCED DEVELOPMENT</div>
 <h3 class="text-2xl font-bold mt-2">🔵 Intermediate</h3>
 <p class="mt-3 text-slate-700">Intermediate is the bridge between basic recreational development and higher competitive demands. Athletes develop greater technical complexity, strength, flexibility, synchronization, consistency and competition readiness.</p>
@@ -1555,6 +1573,12 @@ body { overflow-x: hidden; }
 <div><strong>Classification</strong><p class="mt-1 text-slate-600">Athletes with more than one year of experience who are developing toward higher competitive demands.</p></div>
 <div><strong>Progression</strong><p class="mt-1 text-slate-600">The goal is to build reliable technical execution and readiness for advanced age-group competition.</p></div>
 </div>
+<nav class="intermediate-nav" aria-label="Intermediate sections">
+<a href="#intermediate-foundation"><i class="fas fa-layer-group"></i> Foundation Figures</a>
+<a href="#intermediate-beluga"><i class="fas fa-star"></i> New Figure</a>
+<a href="#intermediate-tres"><i class="fas fa-bullseye"></i> Required Elements</a>
+<a href="#intermediate-routines"><i class="fas fa-stopwatch"></i> Routine Requirements</a>
+</nav>
 
 <div class="mt-5 rounded-xl border-2 border-amber-200 bg-amber-50 p-5">
 <h4 class="text-xl font-bold text-teal-900">Intermediate Foundation Figures</h4>
@@ -1591,7 +1615,7 @@ body { overflow-x: hidden; }
 <p class="mt-4 text-xs text-teal-800"><strong>Training foundation:</strong> These figures and selection-group references support Intermediate technical development and progression.</p>
 </div>
 
-<div class="mt-5 rounded-xl border-2 border-blue-300 bg-blue-50 p-5">
+<div id="intermediate-beluga" class="mt-5 rounded-xl border-2 border-blue-300 bg-blue-50 p-5 intermediate-panel">
 <h4 class="text-xl font-bold text-blue-900">2026–2027 Intermediate — New Figure</h4>
 <p class="mt-2 text-sm text-blue-900"><strong>#349 Beluga — DD 2.1</strong> is included in the Tornadoes Intermediate programme for the 2026–2027 season. It forms part of the Intermediate figure and technical development pathway, alongside the foundation figures and selection-group references above.</p>
 <div class="mt-4 rounded-xl border border-blue-200 bg-white p-4">
@@ -1604,7 +1628,7 @@ body { overflow-x: hidden; }
 <p class="mt-3 text-xs font-bold text-amber-800">Video reference not yet available.</p>
 </div>
 </div>
-<div class="mt-5 rounded-xl border-2 border-indigo-300 bg-indigo-50 p-5">
+<div id="intermediate-tres" class="mt-5 rounded-xl border-2 border-indigo-300 bg-indigo-50 p-5 intermediate-panel">
 <h4 class="text-xl font-bold text-indigo-900">2026–2027 Intermediate — Required Technical Elements</h4>
 <p class="mt-2 text-sm text-indigo-900">Tornadoes Intermediate technical elements for the 2026–2027 season. Required elements 1–3 must be performed in order and should clearly stand alone. Free hybrids or acrobatic movements may be placed anywhere in the routine.</p>
 <ol class="mt-4 list-decimal pl-5 space-y-2 text-slate-800">
@@ -1622,7 +1646,7 @@ body { overflow-x: hidden; }
 </div>
 <p class="mt-4 text-xs text-indigo-900">Acrobatic DD safety limits: Group A 1.8, Group B 1.8, Group C not allowed, Group P 1.3. Hybrid family DD limits: Thrust 4, Spins 1, Twists 1, Airborne Weight 8, Flexibility 3, Connections 1.</p>
 </div>
-<div class="mt-5 rounded-xl border-2 border-indigo-200 bg-indigo-50 p-5">
+<div id="intermediate-routines" class="mt-5 rounded-xl border-2 border-indigo-200 bg-indigo-50 p-5 intermediate-panel">
 <h4 class="text-xl font-bold text-indigo-900">🎼 2026–2027 Intermediate — Routine Requirements</h4>
 <p class="mt-2 text-sm text-indigo-900">Routine composition and time limits for the Tornadoes Intermediate programme during the 2026–2027 season.</p>
 <div class="mt-4 grid gap-3 md:grid-cols-2">
