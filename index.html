@@ -499,6 +499,170 @@ body { overflow-x: hidden; }
 .wa-age-details>summary{background:var(--wa-soft)}
 </style>
 
+
+<style id="jamunited-responsive-layout">
+/* JAMUNITED only: readable pathway and responsive spacing on desktop, tablet and phone. */
+#section-jamunited-2027 .jamunited-roadmap {
+  display:block;
+  width:100%;
+  min-width:0;
+  padding:clamp(1rem,2.2vw,1.75rem) !important;
+  border:1px solid rgba(45,212,191,.28);
+  border-radius:1.25rem;
+  background:linear-gradient(135deg,#0f2534 0%,#123f3d 58%,#10243a 100%);
+  color:#f8fafc;
+  box-shadow:0 12px 28px rgba(15,23,42,.14);
+}
+#section-jamunited-2027 .jamunited-roadmap > div:first-child {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:flex-end;
+  justify-content:space-between;
+  gap:.75rem 1.25rem;
+  margin-bottom:.5rem;
+}
+#section-jamunited-2027 #jamunited-roadmap-title {
+  color:#fff !important;
+  line-height:1.18;
+  overflow-wrap:normal;
+}
+#section-jamunited-2027 .jamunited-steps {
+  display:flex;
+  flex-direction:column;
+  gap:1rem;
+  min-width:0;
+}
+#section-jamunited-2027 .jamunited-step {
+  min-width:0;
+  overflow:hidden;
+  border:1px solid rgba(148,163,184,.3);
+  border-radius:1rem;
+  background:rgba(255,255,255,.97);
+  color:#172033;
+  box-shadow:0 3px 10px rgba(2,6,23,.12);
+}
+#section-jamunited-2027 .jamunited-step > summary {
+  display:grid;
+  grid-template-columns:2.6rem minmax(0,1fr) 1.5rem;
+  align-items:center;
+  gap:.85rem;
+  min-width:0;
+  padding:1rem 1.15rem;
+  cursor:pointer;
+  list-style:none;
+}
+#section-jamunited-2027 .jamunited-step > summary::-webkit-details-marker {display:none}
+#section-jamunited-2027 .jamunited-step-number {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  width:2.5rem;
+  height:2.5rem;
+  border-radius:50%;
+  background:#e0f2fe;
+  color:#075985;
+  font-size:.95rem;
+  font-weight:900;
+}
+#section-jamunited-2027 .jamunited-step-heading {
+  display:flex;
+  flex-direction:column;
+  gap:.3rem;
+  min-width:0;
+  line-height:1.35;
+}
+#section-jamunited-2027 .jamunited-step-heading strong {
+  color:#172554;
+  font-size:clamp(.95rem,1.5vw,1.08rem);
+  line-height:1.3;
+  overflow-wrap:anywhere;
+}
+#section-jamunited-2027 .jamunited-step-heading small {
+  display:block;
+  color:#475569;
+  font-size:.86rem;
+  line-height:1.4;
+  white-space:normal;
+}
+#section-jamunited-2027 .jamunited-toggle {
+  width:1.35rem;
+  height:1.35rem;
+  border-right:3px solid #64748b;
+  border-bottom:3px solid #64748b;
+  transform:rotate(45deg) scale(.72);
+  transition:transform .2s ease;
+}
+#section-jamunited-2027 .jamunited-step[open] .jamunited-toggle {
+  transform:rotate(225deg) scale(.72);
+}
+#section-jamunited-2027 .jamunited-step-content {
+  display:flex;
+  flex-direction:column;
+  gap:.85rem;
+  padding:1rem 1.25rem 1.25rem;
+  border-top:1px solid #e2e8f0;
+  color:#334155;
+  font-size:.95rem;
+  line-height:1.65;
+  overflow-wrap:anywhere;
+}
+#section-jamunited-2027 .jamunited-step-content p {margin:0}
+#section-jamunited-2027 .jamunited-step-featured {border-color:#0d9488}
+#section-jamunited-2027 .jamunited-roadmap-alert {
+  display:flex;
+  align-items:flex-start;
+  gap:.85rem;
+  margin-top:1rem;
+  padding:1rem 1.1rem;
+  border:1px solid rgba(251,191,36,.45);
+  border-radius:.9rem;
+  background:rgba(120,53,15,.22);
+  color:#fef3c7;
+  line-height:1.55;
+  overflow-wrap:anywhere;
+}
+#section-jamunited-2027 .jamunited-roadmap-alert strong {flex:0 0 auto;color:#fde68a}
+#section-jamunited-2027 [aria-labelledby="jamunited-camp-title"] {
+  min-width:0;
+  width:100%;
+  border-radius:1rem;
+}
+#section-jamunited-2027 [aria-labelledby="jamunited-camp-title"] .grid {
+  min-width:0;
+}
+#section-jamunited-2027 [aria-labelledby="jamunited-camp-title"] .grid > div {
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+#section-jamunited-2027 [aria-labelledby="jamunited-camp-title"] strong {
+  overflow-wrap:anywhere;
+}
+@media (min-width:641px) and (max-width:1024px) {
+  #section-jamunited-2027 .jamunited-step > summary {grid-template-columns:2.4rem minmax(0,1fr) 1.35rem;gap:.7rem;padding:1rem}
+  #section-jamunited-2027 [aria-labelledby="jamunited-camp-title"] .grid.grid-cols-2 {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:640px) {
+  #section-jamunited-2027 .jamunited-roadmap {padding:1rem !important}
+  #section-jamunited-2027 .jamunited-roadmap > div:first-child {align-items:flex-start}
+  #section-jamunited-2027 #jamunited-roadmap-title {font-size:1.45rem !important}
+  #section-jamunited-2027 .jamunited-step > summary {
+    grid-template-columns:2.15rem minmax(0,1fr) 1.1rem;
+    gap:.65rem;
+    padding:.9rem .8rem;
+  }
+  #section-jamunited-2027 .jamunited-step-number {width:2.1rem;height:2.1rem;font-size:.82rem}
+  #section-jamunited-2027 .jamunited-step-heading strong {font-size:.94rem}
+  #section-jamunited-2027 .jamunited-step-heading small {font-size:.78rem}
+  #section-jamunited-2027 .jamunited-step-content {padding:.9rem;gap:.75rem;font-size:.88rem}
+  #section-jamunited-2027 .jamunited-roadmap-alert {display:block;padding:.9rem;font-size:.85rem}
+  #section-jamunited-2027 .jamunited-roadmap-alert strong {display:block;margin-bottom:.35rem}
+  #section-jamunited-2027 [aria-labelledby="jamunited-camp-title"] .grid.grid-cols-2,
+  #section-jamunited-2027 [aria-labelledby="jamunited-camp-title"] .grid.md\\:grid-cols-3 {
+    grid-template-columns:minmax(0,1fr) !important;
+  }
+}
+</style>
+
 </head>
 <body class="bg-slate-100 text-slate-800 min-h-screen" data-active-tab="roster">
 <header class="bg-gradient-to-r from-slate-900 via-teal-900 to-slate-900 text-white shadow-md">
