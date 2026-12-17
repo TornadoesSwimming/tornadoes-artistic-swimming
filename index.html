@@ -7,6 +7,115 @@
 <title>Tornadoes Artistic Swimming Roster &amp; AI Portal</title>
 <!-- Tailwind CSS -->
 <script src="https://cdn.tailwindcss.com"></script>
+<script>
+        // Keep submissions open through December 12; lock at midnight on December 13 (Jamaica time).
+        const JAMUNITED_DEADLINE = new Date('2026-12-13T00:00:00-05:00');
+        let jamunitedInitialized = false;
+        let jamunitedStaff = false;
+        function renderJamunitedStaffFormPreview() {
+            return `<div class="rounded-xl border border-teal-200 bg-teal-50 p-4 space-y-4"><div class="rounded-lg border border-teal-300 bg-white p-3 text-sm text-teal-950"><strong>Important – No Payment Due at This Stage</strong><p class="mt-1">No fees or payments are due when submitting this commitment form by December 12, 2026. Competition fees, travel expenses and payment deadlines will be communicated separately.</p></div><div><p class="font-bold text-teal-950 text-lg">Parent / Guardian Commitment Form — Preview</p><p class="text-sm text-teal-900">Read-only preview for Tornadoes staff. This does not submit or change any athlete record.</p></div><div class="rounded-lg bg-white border border-slate-200 p-4 space-y-3"><p class="font-bold text-slate-900">Athlete</p><p class="text-sm text-slate-600">Athlete name and category appear here for each linked family account.</p><label class="block text-sm font-semibold">Parent/guardian full name<input disabled placeholder="Enter parent/guardian full name" class="mt-1 w-full border rounded-lg p-2 font-normal bg-slate-50"></label><label class="block text-sm font-semibold">Email<input disabled placeholder="Enter email address" class="mt-1 w-full border rounded-lg p-2 font-normal bg-slate-50"></label><label class="block text-sm font-semibold">WhatsApp / phone<input disabled placeholder="Enter contact number" class="mt-1 w-full border rounded-lg p-2 font-normal bg-slate-50"></label><fieldset class="space-y-2"><legend class="text-sm font-semibold">Is your child interested in participating?</legend><label class="block text-sm"><input type="radio" disabled> Yes, interested</label><label class="block text-sm"><input type="radio" disabled> No, decline</label></fieldset><label class="flex gap-2 text-sm"><input type="checkbox" disabled><span>I understand that my child must attend regularly and meet the weekly training hours required for her category.</span></label><label class="flex gap-2 text-sm"><input type="checkbox" disabled><span>I confirm that my child is available for the January 23, 2027 evaluation.</span></label><label class="flex gap-2 text-sm"><input type="checkbox" disabled><span>I understand the selection process: January 23 results determine the gold-medal Team routine by category and the priority order for Solo/Duet nominations, subject to available competition entries and athlete availability. Team athletes are selected separately at the February 19–21 trial after demonstrating the choreography individually. Being part of the winning Team routine does not guarantee selection.</span></label><div class="border-t pt-3 space-y-3"><p class="font-bold text-slate-800 text-sm">Coral Springs travel and availability</p><label class="flex gap-2 text-sm"><input type="checkbox" disabled><span>I confirm that my child is available for the Coral Springs Selection on February 19–21, 2027.</span></label><label class="flex gap-2 text-sm"><input type="checkbox" disabled><span>I am willing to organize and support my child’s travel to Coral Springs, Florida, if selected.</span></label><label class="flex gap-2 text-sm"><input type="checkbox" disabled><span>I understand that the family is responsible for the costs associated with travel and participation in the competition.</span></label></div><label class="block text-sm font-semibold">Comments (optional)<textarea disabled rows="2" placeholder="Additional comments" class="mt-1 w-full border rounded-lg p-2 font-normal bg-slate-50"></textarea></label><p class="text-xs text-slate-500">Submitting confirms interest/decline and the commitment criteria. Coaches assess athlete readiness; ASAJ has final authority for athlete selection.</p><button type="button" disabled class="rounded-lg bg-teal-700 text-white px-4 py-2 font-bold text-sm opacity-50">Submit commitment — preview only</button></div></div>`;
+        }
+        async function initJamunited2027() {
+            const parentArea = document.getElementById('jamunited-parent-area');
+            const adminArea = document.getElementById('jamunited-admin-area');
+            if (!parentArea || !adminArea) return;
+            // Render the read-only preview immediately; it must not depend on Supabase auth.
+            parentArea.innerHTML = renderJamunitedStaffFormPreview();
+            adminArea.classList.add('hidden');
+            let client, sessionResult;
+            try {
+                client = getTornadoesPortalClient();
+                sessionResult = await client.auth.getSession();
+            } catch (error) {
+                console.error('JAMUNITED preview is visible, but staff data could not be loaded:', error);
+                return;
+            }
+            if (sessionResult.error || !sessionResult.data.session) return;
+            const user = sessionResult.data.session.user;
+            const staff = await client.from('artistic_portal_staff').select('role').eq('user_id',user.id).eq('is_active',true).maybeSingle();
+            if (staff.error) throw staff.error;
+            jamunitedStaff = !!staff.data && ['admin','coach'].includes(staff.data.role);
+            if (jamunitedStaff) {
+                parentArea.innerHTML = renderJamunitedStaffFormPreview();
+                adminArea.classList.remove('hidden');
+                await loadJamunitedAdmin();
+                return;
+            }
+            adminArea.classList.add('hidden');
+            const profiles = await client.from('artistic_athlete_profiles').select('id,full_name,category').eq('is_active',true).order('full_name');
+            if (profiles.error) throw profiles.error;
+            if (!profiles.data || !profiles.data.length) {
+                parentArea.innerHTML = '<p class="text-sm text-slate-600">No athlete profiles are linked to this parent account. Please contact Tornadoes Administration.</p>';
+                return;
+            }
+            const existing = await client.from('artistic_jamunited_2027_commitments').select('*').in('athlete_id',profiles.data.map(a=>a.id));
+            if (existing.error) throw existing.error;
+            parentArea.innerHTML = '<div class="rounded-lg border border-teal-300 bg-teal-50 p-4 text-sm text-teal-950 mb-4"><strong>Important – No Payment Due at This Stage</strong><p class="mt-1">No fees or payments are due when submitting this commitment form by December 12, 2026. This form only confirms your athlete\'s interest and your family\'s understanding of the training, selection and travel commitments. Competition fees, travel expenses and payment deadlines will be communicated separately.</p></div>' + profiles.data.map(a => {
+                const row=(existing.data||[]).find(x=>x.athlete_id===a.id);
+                let parentNotes={}; try { parentNotes=JSON.parse(row?.parent_comments||'{}'); } catch(e) {}
+                const locked = new Date() >= JAMUNITED_DEADLINE;
+                if (locked && !row) return '<div class="border rounded-lg p-4 bg-slate-50"><strong>'+portalEscape(a.full_name)+'</strong><p class="text-xs text-slate-500">'+portalEscape(a.category||'')+'</p><p class="mt-2 text-sm font-bold text-rose-700">NO – Deadline passed. No response received by December 12, 2026.</p></div>';
+                return '<form class="border rounded-lg p-4 space-y-3" onsubmit="submitJamunitedCommitment(event,\''+portalEscape(a.id)+'\')"><div><strong>'+portalEscape(a.full_name)+'</strong><p class="text-xs text-slate-500">'+portalEscape(a.category||'')+'</p></div><label class="block text-sm font-semibold">Parent/guardian full name<input name="parent_name" required class="mt-1 w-full border rounded-lg p-2 font-normal" value="'+portalEscape(row?.parent_guardian_name||'')+'"></label><label class="block text-sm font-semibold">Email<input name="parent_email" type="email" required class="mt-1 w-full border rounded-lg p-2 font-normal" value="'+portalEscape(row?.parent_guardian_email||user.email||'')+'"></label><label class="block text-sm font-semibold">WhatsApp / phone<input name="parent_phone" class="mt-1 w-full border rounded-lg p-2 font-normal" value="'+portalEscape(row?.parent_guardian_phone||'')+'"></label><fieldset><legend class="text-sm font-semibold mb-2">Is your child interested in participating?</legend><label class="mr-4 text-sm"><input type="radio" name="interest" value="yes" required '+(row?.participation_interest==='yes'?'checked':'')+'> Yes, interested</label><label class="text-sm"><input type="radio" name="interest" value="no" '+(row?.participation_interest==='no'?'checked':'')+'> No, decline</label></fieldset><label class="flex gap-2 text-sm items-start"><input type="checkbox" name="training" '+(row?.confirms_training_commitment?'checked':'')+'><span>I understand that my child must attend regularly and meet the weekly training hours required for her category.</span></label><label class="flex gap-2 text-sm items-start"><input type="checkbox" name="evaluation" '+(row?.confirms_jan23_availability?'checked':'')+'><span>I confirm that my child is available for the January 23, 2027 evaluation.</span></label><label class="flex gap-2 text-sm items-start"><input type="checkbox" name="criteria" '+(row?.acknowledges_selection_criteria?'checked':'')+'><span>I understand the selection process: January 23 results determine the gold-medal Team routine by category and the priority order for Solo/Duet nominations, subject to available competition entries and athlete availability. Team athletes are selected separately at the February 19–21 trial after demonstrating the choreography individually. Being part of the winning Team routine does not guarantee selection.</span></label><div class="border-t pt-3 space-y-3"><p class="text-sm font-bold text-slate-800">Coral Springs travel and availability</p><label class="flex gap-2 text-sm items-start"><input type="checkbox" name="feb_availability" '+(parentNotes.jamunited_form_version===2&&parentNotes.feb19_21_availability?'checked':'')+'><span>I confirm that my child is available for the Coral Springs Selection on February 19–21, 2027.</span></label><label class="flex gap-2 text-sm items-start"><input type="checkbox" name="travel_commitment" '+(parentNotes.jamunited_form_version===2&&parentNotes.travel_commitment?'checked':'')+'><span>I am willing to organize and support my child's travel to Coral Springs, Florida, if selected.</span></label><label class="flex gap-2 text-sm items-start"><input type="checkbox" name="financial_commitment" '+(parentNotes.jamunited_form_version===2&&parentNotes.financial_commitment?'checked':'')+'><span>I understand that the family is responsible for the costs associated with travel and participation in the competition.</span></label></div><label class="block text-sm font-semibold">Comments (optional)<textarea name="comments" rows="2" class="mt-1 w-full border rounded-lg p-2 font-normal">'+portalEscape((()=>{try{const v=JSON.parse(row?.parent_comments||'{}');return v&&v.jamunited_form_version===2?(v.comments||''):(row?.parent_comments||'')}catch(e){return row?.parent_comments||''}})())+'</textarea></label><p class="text-xs text-slate-500">Submitting confirms interest/decline and the commitment criteria. Coaches assess athlete readiness; ASAJ has final authority for athlete selection.</p><button type="submit" class="rounded-lg bg-teal-700 text-white px-4 py-2 font-bold text-sm">'+(row?'Update response':'Submit commitment')+'</button><span data-jam-status class="text-xs ml-2"></span></form>';
+            }).join('');
+        }
+        async function submitJamunitedCommitment(event, athleteId) {
+            event.preventDefault();
+            const form=event.currentTarget, button=form.querySelector('button[type=submit]'), status=form.querySelector('[data-jam-status]');
+            if(new Date()>=JAMUNITED_DEADLINE){status.textContent='The December 12 commitment deadline has passed.';return;}
+            button.disabled=true; status.textContent='Saving…';
+            try {
+                const client=getTornadoesPortalClient();
+                const auth=await client.auth.getUser(); if(auth.error||!auth.data.user) throw auth.error||new Error('Please sign in again.');
+                if(form.elements.interest.value==='yes' && (!form.elements.training.checked || !form.elements.evaluation.checked || !form.elements.criteria.checked || !form.elements.feb_availability.checked || !form.elements.travel_commitment.checked || !form.elements.financial_commitment.checked)) throw new Error('For a YES response, please confirm all training, selection, February availability, travel and financial commitments.');
+                const parentNotes={jamunited_form_version:2,comments:form.elements.comments.value.trim(),feb19_21_availability:form.elements.feb_availability.checked,travel_commitment:form.elements.travel_commitment.checked,financial_commitment:form.elements.financial_commitment.checked};
+                const payload={athlete_id:athleteId,parent_guardian_name:form.elements.parent_name.value.trim(),parent_guardian_email:form.elements.parent_email.value.trim().toLowerCase(),parent_guardian_phone:form.elements.parent_phone.value.trim()||null,participation_interest:form.elements.interest.value,confirms_training_commitment:form.elements.training.checked,confirms_jan23_availability:form.elements.evaluation.checked,acknowledges_selection_criteria:form.elements.criteria.checked,parent_comments:JSON.stringify(parentNotes),submitted_by:auth.data.user.id,updated_at:new Date().toISOString()};
+                const saved=await client.from('artistic_jamunited_2027_commitments').upsert(payload,{onConflict:'athlete_id'}); if(saved.error) throw saved.error;
+                status.textContent='Response saved successfully.';
+            } catch(error){status.textContent=error.message||'Unable to save response.';} finally{button.disabled=false;}
+        }
+        async function saveJamunitedAdminField(responseId, field, value) {
+            if (!jamunitedStaff || !responseId || !['jan23_evaluation_place','selection_status'].includes(field)) return;
+            const update={updated_at:new Date().toISOString()};
+            if(field==='jan23_evaluation_place') {
+                update[field]=value===''?null:Number(value);
+                if(update[field]!==null && (!Number.isInteger(update[field]) || update[field]<1 || update[field]>99)) { alert('Enter a valid placing.'); return; }
+            } else {
+                if(!['under_review','selected','not_selected'].includes(value)) return;
+                update[field]=value;
+            }
+            const saved=await getTornadoesPortalClient().from('artistic_jamunited_2027_commitments').update(update).eq('id',responseId);
+            if(saved.error) alert(saved.error.message||'Could not save the administrative update.');
+            else document.getElementById('jamunited-admin-status').textContent='Administrative update saved.';
+        }
+
+        async function loadJamunitedAdmin(){
+            const client=getTornadoesPortalClient(), status=document.getElementById('jamunited-admin-status'), body=document.getElementById('jamunited-admin-rows');
+            status.textContent='Loading…';
+            try{
+                const [athletes, responses]=await Promise.all([
+                    client.from('artistic_athlete_profiles').select('id,full_name,category').eq('is_active',true).order('full_name'),
+                    client.from('artistic_jamunited_2027_commitments').select('*')
+                ]);
+                if(athletes.error) throw athletes.error; if(responses.error) throw responses.error;
+                const passed=new Date()>=JAMUNITED_DEADLINE;
+                body.innerHTML=(athletes.data||[]).map(a=>{
+                    const r=(responses.data||[]).find(x=>x.athlete_id===a.id);
+                    const answer=r?(r.participation_interest==='yes'?'YES – Confirmed':'NO – Declined'):(passed?'NO – No response (deadline passed)':'PENDING');
+                    const training=r?(r.confirms_training_commitment?'Confirmed':'Not confirmed'):'—';
+                    let parentNotes={}; try { parentNotes=JSON.parse(r?.parent_comments||'{}'); } catch(e) {}
+                    const travelSummary=r&&parentNotes.jamunited_form_version===2?['Feb 19–21: '+(parentNotes.feb19_21_availability?'Yes':'No'),'Travel: '+(parentNotes.travel_commitment?'Yes':'No'),'Costs: '+(parentNotes.financial_commitment?'Acknowledged':'Not acknowledged')].join('<br>'):'Not recorded';
+                    const place = r && r.jan23_evaluation_place ? r.jan23_evaluation_place : '';
+                    const selection = r && r.selection_status ? r.selection_status : 'under_review';
+                    const comments=parentNotes.jamunited_form_version===2?(parentNotes.comments||''):(r?.parent_comments||'');
+                    const yesNo=v=>v?'Yes':'No';
+                    const report=r?'<details class="mt-2"><summary class="cursor-pointer text-teal-200 underline">View full parent report</summary><div class="mt-2 rounded-lg bg-slate-800 p-3 space-y-2 text-xs"><p><strong>Parent/guardian:</strong> '+portalEscape(r.parent_guardian_name||'—')+'</p><p><strong>Email:</strong> '+portalEscape(r.parent_guardian_email||'—')+'</p><p><strong>Phone:</strong> '+portalEscape(r.parent_guardian_phone||'—')+'</p><p><strong>Response:</strong> '+(r.participation_interest==='yes'?'YES – Interested':'NO – Declined')+'</p><p><strong>Training commitment:</strong> '+yesNo(r.confirms_training_commitment)+'</p><p><strong>January 23 availability:</strong> '+yesNo(r.confirms_jan23_availability)+'</p><p><strong>Selection criteria acknowledged:</strong> '+yesNo(r.acknowledges_selection_criteria)+'</p><p><strong>February 19–21 availability:</strong> '+(parentNotes.jamunited_form_version===2?yesNo(parentNotes.feb19_21_availability):'Not recorded')+'</p><p><strong>Travel support:</strong> '+(parentNotes.jamunited_form_version===2?yesNo(parentNotes.travel_commitment):'Not recorded')+'</p><p><strong>Financial responsibility:</strong> '+(parentNotes.jamunited_form_version===2?yesNo(parentNotes.financial_commitment):'Not recorded')+'</p><p><strong>Comments:</strong> '+portalEscape(comments||'No comments')+'</p><p><strong>Last updated:</strong> '+portalEscape(r.updated_at||'Not recorded')+'</p></div></details>':'<span class="text-xs text-slate-400">No submission</span>';
+                    return '<tr class="border-t border-slate-700"><td class="p-2 font-semibold">'+portalEscape(a.full_name)+'</td><td class="p-2">'+portalEscape(a.category||'')+'</td><td class="p-2">'+answer+report+'</td><td class="p-2">'+training+'</td><td class="p-2 text-xs">'+travelSummary+'</td><td class="p-2"><input aria-label="January 23 routine placing" type="number" min="1" max="99" value="'+place+'" '+(r?'':'disabled')+' onchange="saveJamunitedAdminField(\''+(r?r.id:'')+'\',\'jan23_evaluation_place\',this.value)" class="w-16 rounded p-1 text-slate-900" placeholder="Routine place"></td><td class="p-2"><select '+(r?'':'disabled')+' onchange="saveJamunitedAdminField(\''+(r?r.id:'')+'\',\'selection_status\',this.value)" class="rounded p-1 text-slate-900"><option value="under_review" '+(selection==='under_review'?'selected':'')+'>Under review</option><option value="selected" '+(selection==='selected'?'selected':'')+'>Selected</option><option value="not_selected" '+(selection==='not_selected'?'selected':'')+'>Not selected</option></select></td></tr>';
+                }).join('');
+                status.textContent='Deadline: December 12, 2026 · '+(athletes.data||[]).length+' athletes · '+(responses.data||[]).length+' submitted responses.';
+            }catch(error){status.textContent=error.message||'Could not load responses.';}
+        }
+
+</script>
 <!-- FontAwesome Icons -->
 <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet"/>
 <!-- Google Fonts -->
@@ -444,10 +553,204 @@ body { overflow-x: hidden; }
 <button class="tab-btn px-3.5 py-2 text-xs sm:text-sm font-bold rounded-lg bg-slate-200 text-slate-700 hover:bg-slate-300 flex items-center gap-2" id="tab-drive-hub" onclick="switchTab('drive-hub')">
 <i class="fab fa-google-drive text-blue-500"></i> Resource Hub &amp; Drive
             </button>
+<button class="tab-btn px-3.5 py-2 text-xs sm:text-sm font-bold rounded-lg bg-slate-200 text-slate-700 hover:bg-slate-300 flex items-center gap-2" id="tab-jamunited-2027" onclick="switchTab('jamunited-2027')"><i class="fas fa-plane-departure text-orange-500"></i> JAMUNITED 2027</button>
 <button class="tab-btn px-3.5 py-2 text-xs sm:text-sm font-bold rounded-lg bg-slate-200 text-slate-700 hover:bg-slate-300 flex items-center gap-2" id="tab-athlete-profile" onclick="switchTab('athlete-profile')">
 <i class="fas fa-user-shield text-emerald-600"></i> Athlete Profile
 </button>
 </div>
+<div class="tab-section hidden space-y-6" id="section-jamunited-2027">
+  <div class="rounded-2xl overflow-hidden shadow-md bg-gradient-to-r from-slate-950 via-teal-900 to-slate-900 text-white p-6 md:p-8">
+    <div class="text-xs font-extrabold uppercase tracking-widest text-orange-300">Tornadoes Artistic Swimming · Parent Information</div>
+    <h2 class="text-2xl md:text-3xl font-black mt-2">JAMUNITED 2027 – Coral Springs Invitational</h2>
+    <p class="text-teal-100 mt-2">April 30 – May 2, 2027 · Coral Springs, Florida, USA</p>
+    <div class="mt-5 inline-flex items-center gap-2 rounded-lg bg-orange-500 px-4 py-3 font-extrabold text-sm"><i class="fas fa-hourglass-end"></i> Parent response deadline: December 12, 2026</div>
+    <div class="mt-3 rounded-lg border border-teal-300/40 bg-teal-950/50 p-4 text-sm text-teal-50"><strong class="block text-base">Important – No Payment Due at This Stage</strong><p class="mt-1">No fees or payments are due when submitting the Parent Information &amp; Commitment Form by December 12, 2026. This form only confirms your athlete's interest and your family's understanding of the training, selection and travel commitments. Information about competition fees, travel expenses and payment deadlines will be communicated separately.</p></div>
+  </div>
+  <section class="jamunited-roadmap rounded-2xl p-4 md:p-6 space-y-4" aria-labelledby="jamunited-roadmap-title">
+    <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-2">
+      <div>
+        <p class="text-xs font-extrabold uppercase tracking-[.22em] text-teal-300">The qualification pathway</p>
+        <h3 id="jamunited-roadmap-title" class="text-2xl md:text-3xl font-black text-white mt-1">JAMUNITED · Step by Step</h3>
+        <p class="text-sm text-slate-300 mt-1">Select each stage to read the full information.</p>
+      </div>
+      <p class="text-xs font-bold uppercase tracking-widest text-orange-300">Coral Springs 2027</p>
+    </div>
+    <div class="jamunited-steps">
+      <details class="jamunited-step">
+        <summary><span class="jamunited-step-number">01</span><span class="jamunited-step-heading"><strong>Parent Commitment</strong><small>December 12, 2026 · Response deadline</small></span><span class="jamunited-toggle" aria-hidden="true"></span></summary>
+        <div class="jamunited-step-content">
+          <p>Confirm your athlete's intention to participate in the JAMUNITED pathway by the deadline shown above.</p>
+          <p>By selecting YES, parents commit to ensuring that their athlete attends all scheduled training sessions and completes the weekly training hours required for her category throughout the preparation period.</p>
+          <p>Use the <strong>Parent Information &amp; Commitment Form</strong> below to submit your response and required family acknowledgements, including availability for the February 19–21, 2027 selection trials and support for travel to Coral Springs if selected.</p>
+          <p><strong>Important:</strong> Final athlete selection for JAMUNITED 2027 will be determined by <strong>ASAJ during the February 19–21, 2027 selection trials</strong>. Tornadoes prepares the athletes for the process, but does not make the final selection. Submitting this commitment form does not guarantee selection or participation in the competition.</p>
+        </div>
+      </details>
+      <section class="rounded-2xl overflow-hidden border-2 border-emerald-500 shadow-xl bg-gradient-to-br from-emerald-950 via-emerald-900 to-slate-950 text-white" aria-labelledby="jamunited-camp-title">
+        <div class="p-5 md:p-7">
+          <div class="flex flex-wrap items-center justify-between gap-2"><span class="rounded-full bg-yellow-400 text-emerald-950 px-3 py-1 text-xs font-black tracking-widest">MANDATORY FOR CORAL SPRINGS CANDIDATES</span><span class="text-xs font-bold tracking-widest text-emerald-200">JAMUNITED 2027</span></div>
+          <h3 id="jamunited-camp-title" class="mt-3 text-2xl md:text-3xl font-black">JAMUNITED TRAINING CAMP</h3>
+          <p class="text-yellow-300 font-bold mt-1">Preparation for Coral Springs Competition</p>
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-5">
+            <div class="rounded-xl bg-white/10 p-3"><div class="text-xs uppercase text-emerald-200 font-bold">Dates</div><strong>December 21–23, 2026</strong></div>
+            <div class="rounded-xl bg-white/10 p-3"><div class="text-xs uppercase text-emerald-200 font-bold">Time</div><strong>9:00 AM–12:30 PM</strong></div>
+            <div class="rounded-xl bg-white/10 p-3"><div class="text-xs uppercase text-emerald-200 font-bold">Location</div><strong>UWI Pool, Mona Campus</strong></div>
+            <div class="rounded-xl bg-yellow-400 text-emerald-950 p-3"><div class="text-xs uppercase font-bold">Camp fee</div><strong class="text-xl">JMD $4,800</strong><div class="text-xs">Per athlete · 3 days</div></div>
+          </div>
+          <div class="grid md:grid-cols-3 gap-3 mt-4 text-sm">
+            <div class="rounded-xl bg-white/10 p-3"><strong class="text-yellow-300">DEC 21</strong><p class="font-bold mt-1">Solos &amp; Figures</p><p class="text-emerald-100">Artistic Expression and Technique</p></div>
+            <div class="rounded-xl bg-white/10 p-3"><strong class="text-yellow-300">DEC 22</strong><p class="font-bold mt-1">Duets &amp; Figures</p><p class="text-emerald-100">Artistic Expression, Synchronization and Technique</p></div>
+            <div class="rounded-xl bg-white/10 p-3"><strong class="text-yellow-300">DEC 23</strong><p class="font-bold mt-1">Team &amp; Trio</p><p class="text-emerald-100">Artistic Expression, Synchronization and Technique</p></div>
+          </div>
+          <div class="mt-4 rounded-xl border border-yellow-300/50 bg-black/20 p-3 flex items-center gap-3"><i class="fas fa-dumbbell text-yellow-300 text-2xl"></i><div><strong>Daily fitness session</strong><p class="text-sm text-emerald-100">30 minutes with Coach Adrian</p></div></div>
+          <p class="mt-4 text-sm text-emerald-50"><strong>Attendance requirement:</strong> This camp is mandatory for all athletes seeking to participate in Coral Springs 2027 and forms part of the preparation and commitment process.</p>
+        </div>
+      </section>
+
+      <details class="jamunited-step">
+        <summary><span class="jamunited-step-number">02</span><span class="jamunited-step-heading"><strong>Team &amp; Trio Choreography Selection</strong><small>January 23, 2027 · JAMUNITED Preliminary Trial</small></span><span class="jamunited-toggle" aria-hidden="true"></span></summary>
+        <div class="jamunited-step-content">
+          <p>Team and Trio routines are presented to determine the official choreographies for Coral Springs 2027. The Team routine and Trio routine(s) that win the <strong>gold medal</strong> will be the selected choreographies to represent JAMUNITED in Florida.</p>
+          <p>This stage selects the choreographies only, not the individual athletes. Participating in this stage does not guarantee an individual place on the JAMUNITED team.</p>
+        </div>
+      </details>
+      <details class="jamunited-step jamunited-step-featured">
+        <summary><span class="jamunited-step-number">03</span><span class="jamunited-step-heading"><strong>JAMUNITED Selection Trials</strong><small>February 19–21, 2027 · Main selection stage</small></span><span class="jamunited-toggle" aria-hidden="true"></span></summary>
+        <div class="jamunited-step-content space-y-4">
+          <p class="jamunited-feature-note">This is the February assessment stage for athletes pursuing a place on the JAMUNITED Team for the Worldwide Invitational in Coral Springs, Florida. ASAJ makes the final athlete selection.</p>
+          <div class="rounded-xl border border-teal-200/30 bg-slate-950/30 p-4 space-y-2">
+            <strong class="text-teal-200">TEAM</strong>
+            <p>Athletes seeking a place on the Team must demonstrate individually, one by one, that they know and can perform the gold-medal-winning Team choreography selected on January 23. Coaches assess each athlete's readiness, and ASAJ makes the final selection during the February 19–21 trials.</p>
+            <p><strong>TRIO:</strong> The Trio that wins the January 23 preliminary trial is the Trio that will represent JAMUNITED in Florida. The Trio is not selected again during the February trials.</p>
+          </div>
+          <div class="rounded-xl border border-orange-200/30 bg-slate-950/30 p-4 space-y-3">
+            <strong class="text-orange-200">SOLO &amp; DUET</strong>
+            <p>Athletes compete in their Solo and/or Duet routines. The gold-medal-winning Solo and Duet in each age category earn priority to represent JAMUNITED, according to the official competition summons limits:</p>
+            <ul class="list-disc pl-5 space-y-2">
+              <li><strong>Novice:</strong> 1 Solo entry per age division (8&amp;U, 10&amp;U, 11–12, 13–15, 16&amp;Over). No specific club cap for Duets or Trios. <em>(Limit: max 2 routines total per athlete).</em></li>
+              <li><strong>Intermediate:</strong> 1 Solo entry per age division (8&amp;U, 10&amp;U, 11–12, 13–15, 16&amp;Over). No specific club cap for Duets or Trios. <em>(Limit: max 2 routines total per athlete).</em></li>
+              <li><strong>12&amp;U (Age Group):</strong> 1 Solo entry in 9–10; 2 Solo entries in 11–12. No specific club cap for Duets or Trios. <em>(Limit: max 3 routines total per athlete).</em></li>
+              <li><strong>Youth (13–15 Age Group):</strong> 2 Solo entries. No specific club cap for Duets or Trios. <em>(Limit: max 3 routines total per athlete).</em></li>
+            </ul>
+            <p class="text-sm text-slate-300"><em>Note: Per the official summons, exceptions to Solo limits only apply if a team/federation has only 2 swimmers in that age category. Final Duet and Trio entries are subject to coaches' assessment and athlete routine limits.</em></p>
+          </div>
+          <p>All decisions are subject to official category eligibility, competition entry limits, athlete availability, and the coaches' assessment.</p>
+        </div>
+      </details>
+      <details class="jamunited-step">
+        <summary><span class="jamunited-step-number">04</span><span class="jamunited-step-heading"><strong>Final Team Confirmation</strong><small>After February 21, 2027</small></span><span class="jamunited-toggle" aria-hidden="true"></span></summary>
+        <div class="jamunited-step-content">
+          <p>Following the February evaluations, <strong>ASAJ determines the final athlete selection</strong>, subject to official category eligibility and competition entry limits. Tornadoes coaches will communicate the confirmed outcome and next steps to families.</p>
+          <p>Families will be notified directly of the selection outcome and next steps.</p>
+        </div>
+      </details>
+      <details class="jamunited-step">
+        <summary><span class="jamunited-step-number">05</span><span class="jamunited-step-heading"><strong>Competition Preparation</strong><small>April 30 – May 2, 2027 · Coral Springs, Florida</small></span><span class="jamunited-toggle" aria-hidden="true"></span></summary>
+        <div class="jamunited-step-content">
+          <p>Selected athletes begin the final preparation phase for the 2027 Worldwide Invitational in Coral Springs, Florida.</p>
+          <p>Competition information, travel arrangements, fees, and required documentation are explained in the detailed sections below.</p>
+        </div>
+      </details>
+    </div>
+    <div class="jamunited-roadmap-alert"><strong>IMPORTANT</strong><span>Participation in the January 23 Team &amp; Trio Trial does not guarantee individual selection for JAMUNITED. Final athlete selection is determined by ASAJ during the February 19–21, 2027 trials, taking into account athlete performance, readiness and official summons limits, with input from the coaches' assessment.</span></div>
+  </section>
+  <div class="grid md:grid-cols-2 gap-4">
+    <div class="bg-white rounded-xl border border-slate-200 p-5"><h3 class="font-extrabold text-slate-900"><i class="fas fa-location-dot text-teal-600 mr-2"></i>Competition details</h3><p class="text-sm mt-3 text-slate-700"><strong>Official event:</strong> 2027 Novice, Intermediate, 12-U &amp; Youth Age Group &amp; Athletes with Disabilities Worldwide Invitational.</p><p class="text-sm mt-2 text-slate-700"><strong>Venue:</strong> Coral Springs Aquatic Complex, 12441 Royal Palm Blvd, Coral Springs, FL 33065.</p><p class="text-sm mt-2 text-slate-700"><strong>Host:</strong> Coral Springs Aquacades Synchro Team. Sanctioned by USA Artistic Swimming.</p></div>
+    <div class="bg-white rounded-xl border border-slate-200 p-5"><h3 class="font-extrabold text-slate-900"><i class="fas fa-calendar-days text-teal-600 mr-2"></i>Important dates</h3><ul class="text-sm text-slate-700 mt-3 space-y-2"><li><strong>Apr 12, 2027:</strong> Official entries deadline.</li><li><strong>Apr 18, 2027:</strong> Music upload deadline.</li><li><strong>Apr 26, 2027:</strong> Coaches meeting by Zoom, 8:00 PM EST.</li></ul></div>
+  </div>
+  
+  <section class="bg-white rounded-2xl border border-teal-200 shadow-sm p-5 space-y-4">
+    <div><p class="text-xs font-extrabold uppercase tracking-widest text-teal-700">Tornadoes Artistic Swimming</p><h3 class="text-xl font-black text-slate-900">Tornadoes Entries – 2027 Season</h3><p class="text-sm text-slate-600 mt-1">Planned Coral Springs entries by category and routine. This is the club's current planning roster, not a final official entry confirmation.</p></div>
+    <div class="overflow-x-auto"><table class="w-full min-w-[760px] text-sm text-center border-collapse"><thead><tr class="bg-emerald-800 text-white"><th class="p-3 text-left">Category</th><th class="p-3">Solo</th><th class="p-3">Duet</th><th class="p-3">Trio</th><th class="p-3">Team</th></tr></thead><tbody class="text-slate-800">
+      <tr class="bg-teal-50"><th class="p-3 text-left">Novice (8 &amp; Under)</th><td class="p-3">Leigh-Ann, Thalia</td><td class="p-3">Leigh-Ann &amp; Thalia</td><td class="p-3">—</td><td class="p-3">—</td></tr>
+      <tr><th class="p-3 text-left">Novice (9–10)</th><td class="p-3">Isabelle H., Isabelle G., Sophia, Ny-ja</td><td class="p-3">Isabelle H. &amp; Isabelle G., Sophia &amp; Ny-ja</td><td class="p-3">Leigh-Ann, Thalia &amp; Isabel H., Sophia, Ny-ja &amp; Isabelle G.</td><td class="p-3">Leigh-Ann, Isabel H., Isabelle G., Thalia, Sophia &amp; Ny-ja</td></tr>
+      <tr class="bg-teal-50"><th class="p-3 text-left">Intermediate (9–10)</th><td class="p-3">Shiloh, Maliyah</td><td class="p-3">—</td><td class="p-3">—</td><td class="p-3">—</td></tr>
+      <tr><th class="p-3 text-left">Intermediate (11–12)</th><td class="p-3">Minna</td><td class="p-3">Shiloh &amp; Maliyah</td><td class="p-3">Shiloh, Maliyah &amp; Minna</td><td class="p-3">—</td></tr>
+      <tr class="bg-teal-50"><th class="p-3 text-left">Intermediate (13–14)</th><td class="p-3">Cairo</td><td class="p-3">Cairo &amp; Minna</td><td class="p-3">—</td><td class="p-3">Shiloh, Maliyah, Minna &amp; Cairo</td></tr>
+      <tr><th class="p-3 text-left">Age Group (12 &amp; Under)</th><td class="p-3">Elise</td><td class="p-3">—</td><td class="p-3">—</td><td class="p-3">—</td></tr>
+      <tr class="bg-teal-50"><th class="p-3 text-left">Youth (13–15)</th><td class="p-3">Talisha, Alexis</td><td class="p-3">Alexis &amp; Avril; Talisha &amp; Mya</td><td class="p-3">—</td><td class="p-3">Talisha, Mya, Alexis &amp; Avril</td></tr>
+      <tr><th class="p-3 text-left">Juniors (15–19)</th><td class="p-3">Isabelle D., Janna, Naoma, Zori</td><td class="p-3">Janna &amp; Isabelle D., Naoma &amp; Zori</td><td class="p-3">—</td><td class="p-3">—</td></tr>
+    </tbody></table></div>
+  </section>
+<div class="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+    <h3 class="font-extrabold text-slate-900"><i class="fas fa-medal text-orange-500 mr-2"></i>Categories and eligibility</h3>
+    <p class="text-sm text-slate-700">The official divisions are Novice, Intermediate and Age Group. Novice and Intermediate each include age bands 8-under, 10-and-under, 11–12, 13–15 and 16-over. Age Group includes 9–10, 11–12 and Youth (13–15). Novice is for beginners who started artistic swimming within the last year; athletes who competed at PAQ Championships or can perform thrusts to the waist or spins are not eligible for Novice. Coaches must confirm each athlete’s division using age, experience and the official eligibility rules.</p>
+    <div class="grid sm:grid-cols-3 gap-3 text-sm"><div class="rounded-lg bg-teal-50 p-3"><strong>Novice</strong><p class="mt-1 text-slate-600">Beginner level; started within the last year. PAQ Championship competitors and swimmers able to perform thrusts to the waist or spins cannot enter Novice.</p></div><div class="rounded-lg bg-blue-50 p-3"><strong>Intermediate</strong><p class="mt-1 text-slate-600">Over one year of experience, but not yet ready for PAQ Championships or US Junior Olympics.</p></div><div class="rounded-lg bg-violet-50 p-3"><strong>Age Group</strong><p class="mt-1 text-slate-600">9–10, 11–12 and Youth (13–15); intended for athletes with two or more years of experience who qualify for PAQ or US Junior Olympics.</p></div></div>
+  </div>
+  <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+    <h3 class="font-extrabold text-slate-900"><i class="fas fa-person-swimming text-teal-600 mr-2"></i>Events and technical preparation</h3>
+    <p class="text-sm text-slate-700">Possible events include Solo, Duet, Mixed Duet, Trio, Team and Combo. Actual entries and combinations depend on athlete eligibility, readiness, available swimmers and coaching decisions. Novice and Intermediate athletes may enter a maximum of two routines total; Age Group athletes may enter a maximum of three routines total. Solo limits: one per division for Novice, Intermediate and 9–10; two for 11–12 and Youth. The meet announcement allows an exception only when a team/federation has just two swimmers in that age category.</p><p class="text-xs text-slate-500 mt-2">The meet uses the 2022 judging/scoring system. Figures and routine scores are not combined. Scores are awarded in 0.10 increments across Execution, Artistic Impression and Difficulty; coaches’ scorecards and controllers are not used.</p>
+    <div class="grid md:grid-cols-2 gap-4 text-sm"><div class="rounded-lg bg-slate-50 p-4"><strong>Novice – required elements</strong><ul class="list-disc ml-5 mt-2 text-slate-700 space-y-1"><li>316 Kipnus – DD 1.4</li><li>100 Bent Knee Alternate – DD 1.1</li><li>358 Snapping Turtle – DD 1.7</li><li>460 Oyster – DD 1.2</li></ul><p class="text-xs text-slate-500 mt-2">Routine time: 1:30. Required elements 1–4 must be performed in the listed order, simultaneously and facing the same direction; no mirror actions. One optional free hybrid may be added, not attached to a required element. No acrobatic lifts or moves.</p></div><div class="rounded-lg bg-slate-50 p-4"><strong>Intermediate – required elements</strong><ul class="list-disc ml-5 mt-2 text-slate-700 space-y-1"><li>348e Tower Spinning 360° (DD 2.0) or 348 Tower (DD 1.9)</li><li>423 Ariana (DD 2.5) or 420 Walkover, Back (DD 2.1)</li><li>301 Barracuda (DD 1.8)</li></ul><p class="text-xs text-slate-500 mt-2">Required elements 1–3 must be performed in the listed order and clearly stand alone. All required elements are simultaneous and face the same direction; no mirror actions. Routine time limits: Solo 1:45; Duet/Mixed Duet/Trio 2:05; Team 2:35; Combo 3:00. Hybrid and acrobatic allowances vary by routine type.</p></div></div>
+    <p class="text-xs text-slate-500">This is a parent-friendly summary, not a replacement for the official meet announcement and complete technical rules. Coaches will confirm each athlete’s applicable requirements.</p>
+  </div>
+  <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+    <h3 class="font-extrabold text-slate-900"><i class="fas fa-medal text-teal-600 mr-2"></i>Coral Springs 2027 – Figures Competition</h3>
+    <p class="text-sm text-slate-600">Figures are an optional individual event at the Worldwide Invitational. The following figures and Degree of Difficulty (DD) are listed in the official pre-meet announcement updated December 3, 2026.</p>
+    <div class="overflow-x-auto"><table class="w-full text-left text-sm">
+      <thead class="bg-slate-900 text-white"><tr><th class="p-2">Competition category</th><th class="p-2">Figure</th><th class="p-2 text-center">DD</th></tr></thead>
+      <tbody class="divide-y divide-slate-200">
+        <tr><td class="p-2 font-semibold" rowspan="2">Novice</td><td class="p-2">358 – Snapping Turtle</td><td class="p-2 text-center">1.7</td></tr>
+        <tr><td class="p-2">316 – Kipnus</td><td class="p-2 text-center">1.4</td></tr>
+        <tr><td class="p-2 font-semibold" rowspan="2">Intermediate</td><td class="p-2">301 – Barracuda</td><td class="p-2 text-center">1.8</td></tr>
+        <tr><td class="p-2">349 – Beluga</td><td class="p-2 text-center">2.1</td></tr>
+        <tr><td class="p-2 font-semibold" rowspan="2">Age Group 9–10 and 12 &amp; Under</td><td class="p-2">140k – Flamingo Bent Knee, Continuous Spin 360°</td><td class="p-2 text-center">2.5</td></tr>
+        <tr><td class="p-2">423 – Ariana</td><td class="p-2 text-center">2.5</td></tr>
+        <tr><td class="p-2 font-semibold" rowspan="2">Youth (13–15) Age Group</td><td class="p-2">356J – Whip Combined Spin 360°</td><td class="p-2 text-center">3.4</td></tr>
+        <tr><td class="p-2">407 – Swordfish Straight Leg Ariana Rotation</td><td class="p-2 text-center">2.6</td></tr>
+      </tbody>
+    </table></div>
+    <p class="text-xs text-slate-500">The meet announcement states that figures are optional and individual. The tentative schedule lists all figures on Saturday, May 1, 2027, beginning at 8:00 a.m. Coaches will confirm each athlete’s applicable category and figure requirements.</p>
+  </div>
+  <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-2">
+    <h3 class="font-extrabold text-slate-900"><i class="fas fa-clipboard-check text-orange-500 mr-2"></i>Tornadoes selection and commitment criteria</h3>
+    <div class="space-y-4 text-sm text-slate-700">
+      <div class="rounded-lg border border-teal-200 bg-teal-50 p-4">
+        <p class="font-extrabold text-teal-900">Stage 1 – December 2026: Athlete Preparation &amp; Commitment</p>
+        <p class="mt-1">All athletes who confirm their participation in the Coral Springs 2027 selection process are expected to demonstrate the required preparation, discipline and commitment before the January competition.</p>
+        <p class="mt-2"><strong>By the end of December 2026, all committed athletes must meet the following requirements:</strong></p>
+        <ul class="list-disc ml-5 mt-2 space-y-1">
+          <li><strong>Team choreography:</strong> Know and be able to perform the complete Team choreography for their respective category, which will be presented at the January 23, 2027 competition.</li>
+          <li><strong>Attendance:</strong> Attend scheduled training sessions regularly.</li>
+          <li><strong>Punctuality:</strong> Arrive on time, properly prepared and ready to begin training.</li>
+          <li><strong>Training hours:</strong> Consistently complete the required minimum weekly training hours for their category.</li>
+          <li><strong>Technical preparation:</strong> Demonstrate the technical skills and level required for their category.</li>
+          <li><strong>Discipline and commitment:</strong> Follow coaches’ instructions, retain choreography and demonstrate consistent effort throughout the preparation period.</li>
+        </ul>
+        <p class="mt-2">Failure to meet these preparation and commitment requirements may affect an athlete’s eligibility for the Coral Springs 2027 selection process.</p>
+      </div>
+      <div class="rounded-lg border border-teal-200 bg-teal-50 p-4">
+        <p class="font-extrabold text-teal-900">Stage 2 – January 23, 2027: Competition Results &amp; Florida Representation</p>
+        <p class="mt-1">The January competition will include Team routines, Trio, Solo and Duet events in the applicable categories.</p>
+        <p class="mt-2"><strong>Team routines:</strong> The gold-medal-winning routine in each category is the routine selected to represent Jamaica at Coral Springs. The medal is awarded to the routine, not automatically to every swimmer participating in it. <strong>Being part of the gold-medal-winning Team routine does not guarantee an athlete a place on the final Team roster.</strong> Individual Team athletes will be assessed separately during the February selection trial.</p>
+        <p class="mt-2"><strong>Trio:</strong> The Trio that wins its category at the January 23 competition will be selected to represent Tornadoes at Coral Springs, Florida.</p>
+        <p class="mt-2"><strong>Solo and Duet entries for Florida:</strong> Athletes selected to perform Solo and Duet routines in Florida will be determined according to the number of entries/slots permitted in the official competition summons for each category, as well as athlete availability and willingness to attend. The January medal ranking determines the order of priority: <strong>Gold is the first option.</strong> If two entries are available in a category, Silver may also be considered. If only one entry is available and the Gold medalist cannot or does not wish to attend, the Silver medalist is considered next, followed by the next ranked athlete as needed. A medal does not by itself guarantee an entry; availability and the number of permitted entries must be respected.</p>
+      </div>
+      <div class="rounded-lg border border-orange-200 bg-orange-50 p-4">
+        <p class="font-extrabold text-orange-900">Stage 3 – February 19–21, 2027: Individual Team Athlete Selection</p>
+        <p class="mt-1">A separate Coral Springs selection trial will take place for the Team routine. Athletes wishing to be considered for the Team must demonstrate the complete choreography individually, one by one, to show that they know and can perform the routine.</p>
+        <p class="mt-2">Coaches will assess each athlete’s choreography knowledge, technical execution and overall readiness. Their assessment informs the process, but <strong>ASAJ has the final authority to select the Team athletes</strong>.</p>
+        <p class="mt-2"><strong>Being part of the gold-medal-winning Team routine in January does not guarantee an athlete a place on the final Team.</strong></p>
+      </div>
+      <ul class="list-disc ml-5 space-y-2">
+        <li>Parents must submit the commitment form by <strong>December 12, 2026</strong>.</li>
+        <li>Athletes who confirm interest are expected to maintain regular attendance, punctuality and the required weekly training hours for their category.</li>
+        <li>Athletes must know and be able to perform their category’s complete Team choreography by the end of December 2026.</li>
+        <li>Final Team athlete selection takes place after the February trial. Solo and Duet assignments are determined separately using the January ranking, available competition entries and athlete availability. The winning Trio from January 23 is selected for Florida.</li>
+      </ul>
+    </div>
+    <div class="rounded-lg bg-amber-50 border border-amber-200 p-4 text-sm text-amber-900"><strong>Important deadline policy:</strong> Any parent/guardian who does not submit this form by December 12, 2026 will be considered to have declined participation. The athlete will be recorded as <strong>NOT PARTICIPATING</strong> and will not be included in the Coral Springs 2027 selection process.</div>
+  </div>
+  <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-2">
+    <h3 class="font-extrabold text-slate-900"><i class="fas fa-plane text-teal-600 mr-2"></i>Travel, logistics and fees</h3>
+    <ul class="list-disc ml-5 text-sm text-slate-700 space-y-1"><li>International teams must provide an official federation authorization letter to meet manager Ashley Johnson.</li><li>Visa support may be requested through the meet manager / USA Artistic Swimming process.</li><li>Each federation/team must provide three volunteers per day, each available for at least one event.</li><li>Athlete lunch is included on Sunday only in the sponsor fee. Concessions are available.</li><li>Gel station provides hot water only. Athletes must bring their own tools. Washing gel out at the facility carries a US$100 penalty per incident.</li></ul>
+    <p class="text-sm text-slate-700 mt-3"><strong>Official published fees:</strong> Sponsor fee US$50 per competitor (includes event cap and athlete lunch on Sunday only). Entry fee US$12 per competitor per routine. Tent rental US$150 per tent. Clubs without a qualified judge are charged a US$150 penalty per 10 athletes. Flights, accommodation, local transport, documentation and other personal expenses are separate and must be budgeted by families.</p>
+  </div>
+  <div class="bg-white rounded-xl border-2 border-teal-200 p-5 space-y-4">
+    <div><h3 class="font-extrabold text-xl text-slate-900">Parent Information &amp; Commitment Form</h3><p class="text-sm text-slate-600 mt-1">Sign in through the Athlete Profile portal first. The form will only show athletes linked to your parent/guardian account.</p></div>
+    <div id="jamunited-parent-area"><div class="rounded-xl border border-teal-200 bg-teal-50 p-4 space-y-4"><div class="rounded-lg border border-teal-300 bg-white p-3 text-sm text-teal-950"><strong>Important – No Payment Due at This Stage</strong><p class="mt-1">No fees or payments are due when submitting this commitment form by December 12, 2026. Competition fees, travel expenses and payment deadlines will be communicated separately.</p></div><div><p class="font-bold text-teal-950 text-lg">Parent / Guardian Commitment Form — Preview</p><p class="text-sm text-teal-900">Read-only preview for Tornadoes staff. This does not submit or change any athlete record.</p></div><div class="rounded-lg bg-white border border-slate-200 p-4 space-y-3"><p class="font-bold text-slate-900">Athlete</p><p class="text-sm text-slate-600">Athlete name and category appear here for each linked family account.</p><label class="block text-sm font-semibold">Parent/guardian full name<input disabled placeholder="Enter parent/guardian full name" class="mt-1 w-full border rounded-lg p-2 font-normal bg-slate-50"></label><label class="block text-sm font-semibold">Email<input disabled placeholder="Enter email address" class="mt-1 w-full border rounded-lg p-2 font-normal bg-slate-50"></label><label class="block text-sm font-semibold">WhatsApp / phone<input disabled placeholder="Enter contact number" class="mt-1 w-full border rounded-lg p-2 font-normal bg-slate-50"></label><fieldset class="space-y-2"><legend class="text-sm font-semibold">Is your child interested in participating?</legend><label class="block text-sm"><input type="radio" disabled> Yes, interested</label><label class="block text-sm"><input type="radio" disabled> No, decline</label></fieldset><label class="flex gap-2 text-sm"><input type="checkbox" disabled><span>I understand that my child must attend regularly and meet the weekly training hours required for her category.</span></label><label class="flex gap-2 text-sm"><input type="checkbox" disabled><span>I confirm that my child is available for the January 23, 2027 evaluation.</span></label><label class="flex gap-2 text-sm"><input type="checkbox" disabled><span>I understand the selection process: January 23 results determine the gold-medal Team routine by category and the priority order for Solo/Duet nominations, subject to available competition entries and athlete availability. Team athletes are selected separately at the February 19–21 trial after demonstrating the choreography individually. Being part of the winning Team routine does not guarantee selection.</span></label><div class="border-t pt-3 space-y-3"><p class="font-bold text-slate-800 text-sm">Coral Springs travel and availability</p><label class="flex gap-2 text-sm"><input type="checkbox" disabled><span>I confirm that my child is available for the Coral Springs Selection on February 19–21, 2027.</span></label><label class="flex gap-2 text-sm"><input type="checkbox" disabled><span>I am willing to organize and support my child’s travel to Coral Springs, Florida, if selected.</span></label><label class="flex gap-2 text-sm"><input type="checkbox" disabled><span>I understand that the family is responsible for the costs associated with travel and participation in the competition.</span></label></div><label class="block text-sm font-semibold">Comments (optional)<textarea disabled rows="2" placeholder="Additional comments" class="mt-1 w-full border rounded-lg p-2 font-normal bg-slate-50"></textarea></label><p class="text-xs text-slate-500">Submitting confirms interest/decline and the commitment criteria. Coaches assess athlete readiness; ASAJ has final authority for athlete selection.</p><button type="button" disabled class="rounded-lg bg-teal-700 text-white px-4 py-2 font-bold text-sm opacity-50">Submit commitment — preview only</button></div></div></div>
+  </div>
+</div>
+
+
 <div class="tab-section space-y-6" id="section-roster">
 <div class="bg-gradient-to-r from-orange-500 to-amber-600 text-white rounded-xl p-5 shadow-md flex flex-col md:flex-row justify-between items-center gap-4">
 <div>
