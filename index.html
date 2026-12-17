@@ -22,6 +22,11 @@
             // Render the read-only preview immediately; it must not depend on Supabase auth.
             parentArea.innerHTML = renderJamunitedStaffFormPreview();
             adminArea.classList.add('hidden');
+            // Place the live Parent Commitment Form immediately below the JAMUNITED introduction.
+            const roadmap = document.querySelector('#section-jamunited-2027 .jamunited-roadmap');
+            if (roadmap && parentArea.parentElement) {
+                roadmap.parentElement.insertBefore(parentArea.parentElement, roadmap);
+            }
             let client, sessionResult;
             try {
                 client = getTornadoesPortalClient();
@@ -744,6 +749,8 @@ body { overflow-x: hidden; }
         <div class="jamunited-step-content">
           <p>Confirm your athlete's intention to participate in the JAMUNITED pathway by the deadline shown above.</p>
           <p>By selecting YES, parents commit to ensuring that their athlete attends all scheduled training sessions and completes the weekly training hours required for her category throughout the preparation period.</p>
+          <p><strong>Joint JAMUNITED training commitment:</strong> Once an athlete is selected to participate in a Team, Duet or Trio routine, she must be available for joint training sessions with JAMUNITED on alternate Saturdays, continuing until the team departs for Coral Springs.</p>
+          <p><strong>Competition costumes:</strong> Details and arrangements regarding competition costumes will be communicated at the appropriate time.</p>
           <p>Use the <strong>Parent Information &amp; Commitment Form</strong> below to submit your response and required family acknowledgements, including availability for the February 19–21, 2027 selection trials and support for travel to Coral Springs if selected.</p>
           <p><strong>Important:</strong> Final athlete selection for JAMUNITED 2027 will be determined by <strong>ASAJ during the February 19–21, 2027 selection trials</strong>. Tornadoes prepares the athletes for the process, but does not make the final selection. Submitting this commitment form does not guarantee selection or participation in the competition.</p>
         </div>
