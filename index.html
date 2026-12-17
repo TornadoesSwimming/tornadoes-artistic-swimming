@@ -762,6 +762,22 @@ body { overflow-x: hidden; }
             <strong class="text-yellow-300">Preparation focus</strong>
             <p class="mt-1 text-sm text-emerald-50">Training and preparation for Team, Solo, Duet and Trio routines, together with figures and the technical work required for the Coral Springs pathway.</p>
           </div>
+          <details class="mt-4 rounded-xl border border-teal-300/40 bg-white/10 overflow-hidden">
+            <summary class="cursor-pointer list-none px-4 py-3 font-bold text-white flex items-center justify-between gap-3">
+              <span><i class="fas fa-university text-yellow-300 mr-2" aria-hidden="true"></i>BANK TRANSFER INFORMATION</span>
+              <i class="fas fa-chevron-down text-yellow-300 text-sm" aria-hidden="true"></i>
+            </summary>
+            <div class="border-t border-teal-200/30 p-4 space-y-2 text-sm text-emerald-50">
+              <p class="font-bold text-white">Tornadoes Swim Club Ltd</p>
+              <p><strong>Bank:</strong> National Commercial Bank (NCB)</p>
+              <p><strong>Branch:</strong> Constant Spring Road Branch</p>
+              <p><strong>Account type:</strong> Chequing</p>
+              <div class="flex flex-wrap items-center gap-3 pt-1">
+                <p><strong>Account number:</strong> <span class="font-mono text-lg tracking-wide text-yellow-300">331094617</span></p>
+                <button type="button" onclick="navigator.clipboard.writeText('331094617').then(()=>{this.textContent='Copied!'}).catch(()=>{this.textContent='Please copy manually'})" class="rounded-lg bg-yellow-400 px-3 py-2 text-xs font-extrabold text-emerald-950 hover:bg-yellow-300">Copy account number</button>
+              </div>
+            </div>
+          </details>
         </div>
       </section>
 
