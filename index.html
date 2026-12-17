@@ -19,6 +19,9 @@
     display: none !important;
 }
 
+/* Keep the World Aquatics age-group card visible only in the Categories window. */
+body:not([data-active-tab="categories"]) article:has(> #age-groups-category-details) { display: none !important; }
+
         .tab-btn.active { background-color: #0d9488; color: white; }
     
 /* Intermediate window: visual-only refresh; all technical content remains unchanged. */
@@ -388,7 +391,7 @@ body { overflow-x: hidden; }
 </style>
 
 </head>
-<body class="bg-slate-100 text-slate-800 min-h-screen">
+<body class="bg-slate-100 text-slate-800 min-h-screen" data-active-tab="roster">
 <header class="bg-gradient-to-r from-slate-900 via-teal-900 to-slate-900 text-white shadow-md">
 <div class="max-w-7xl mx-auto px-4 py-6 sm:px-6 lg:px-8 flex flex-col md:flex-row justify-between items-center gap-4">
 <div class="flex items-center gap-4">
@@ -3981,6 +3984,7 @@ const buildAssessmentChart = function(title, chartItems) {
         }
 
         function switchTab(tabId) {
+            document.body.dataset.activeTab = tabId;
             document.querySelectorAll('.tab-section').forEach(el => el.classList.add('hidden'));
             document.querySelectorAll('.tab-btn').forEach(btn => {
                 btn.classList.remove('active', 'bg-teal-600', 'text-white');
