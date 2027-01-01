@@ -488,6 +488,25 @@ body { overflow-x: hidden; }
   .training-schedule-table td:first-child { font-size: 14px !important; }
   .training-schedule-table td span { font-size: 12px !important; }
 }
+/* Prevent mid-word wrapping in the training matrix */
+.training-schedule-table { min-width: 995px; }
+.training-schedule-table th,
+.training-schedule-table td {
+  overflow-wrap: normal !important;
+  word-break: normal !important;
+  hyphens: none !important;
+}
+.training-schedule-table th { white-space: nowrap !important; }
+.training-schedule-table td:first-child { white-space: normal; }
+.training-schedule-table td:first-child:not(:has(br)) { overflow-wrap: normal !important; }
+.training-schedule-table td:first-child { min-width: 165px; }
+.training-schedule-table th:nth-child(3) { min-width: 135px; }
+.training-schedule-table td strong { white-space: nowrap; }
+@media (max-width: 640px) {
+  .mobile-table-wrap .training-schedule-table { min-width: 995px !important; }
+  .training-schedule-table td:first-child { min-width: 165px !important; }
+  .training-schedule-table th:nth-child(3) { min-width: 135px !important; }
+}
 /* Desktop keeps the original spacious layout */
 @media (min-width: 641px) {
   .tab-navigation {
@@ -1045,7 +1064,7 @@ body { overflow-x: hidden; }
 </div>
 <div class="overflow-x-auto">
 <div class="mobile-table-wrap"><table class="training-schedule-table w-full text-left text-sm">
-<colgroup><col style="width:145px"><col style="width:125px"><col style="width:110px"><col style="width:125px"><col style="width:115px"><col style="width:135px"><col style="width:145px"></colgroup>
+<colgroup><col style="width:165px"><col style="width:135px"><col style="width:135px"><col style="width:135px"><col style="width:125px"><col style="width:145px"><col style="width:155px"></colgroup>
 <thead class="bg-slate-100 text-slate-700 uppercase font-bold text-xs">
 <tr>
 <th class="p-3">Category</th>
