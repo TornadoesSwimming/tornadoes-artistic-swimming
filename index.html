@@ -471,6 +471,23 @@ body { overflow-x: hidden; }
   .mobile-table-wrap table { min-width: 620px; }
 }
 
+/* Training schedule matrix: consistent readable typography on phones and desktop */
+.training-schedule-table { table-layout: fixed; width: 100%; border-collapse: collapse; }
+.training-schedule-table th,
+.training-schedule-table td { font-size: 13px; line-height: 1.35; padding: 12px 10px; vertical-align: middle; overflow-wrap: normal; word-break: normal; }
+.training-schedule-table th { font-size: 12px; line-height: 1.25; white-space: nowrap; }
+.training-schedule-table td:first-child { font-size: 14px; font-weight: 700; }
+.training-schedule-table td span { display: inline-block; font-size: 12px !important; line-height: 1.35; white-space: normal; }
+.training-schedule-table td strong { display: inline-block; font-size: 10px; line-height: 1.2; }
+@media (max-width: 640px) {
+  .mobile-table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .mobile-table-wrap .training-schedule-table { min-width: 900px; table-layout: fixed; }
+  .training-schedule-table th,
+  .training-schedule-table td { padding: 12px 10px !important; font-size: 13px !important; line-height: 1.35 !important; }
+  .training-schedule-table th { font-size: 12px !important; white-space: nowrap; }
+  .training-schedule-table td:first-child { font-size: 14px !important; }
+  .training-schedule-table td span { font-size: 12px !important; }
+}
 /* Desktop keeps the original spacious layout */
 @media (min-width: 641px) {
   .tab-navigation {
@@ -1027,7 +1044,8 @@ body { overflow-x: hidden; }
 <p class="mt-2 text-xs font-semibold text-teal-700">January – April 2027 · Supernovices: minimum 2 days/week. Novices: minimum 3 days/week; Thursday and Saturday are compulsory.</p>
 </div>
 <div class="overflow-x-auto">
-<div class="mobile-table-wrap"><table class="w-full text-left text-xs sm:text-sm">
+<div class="mobile-table-wrap"><table class="training-schedule-table w-full text-left text-sm">
+<colgroup><col style="width:145px"><col style="width:125px"><col style="width:110px"><col style="width:125px"><col style="width:115px"><col style="width:135px"><col style="width:145px"></colgroup>
 <thead class="bg-slate-100 text-slate-700 uppercase font-bold text-xs">
 <tr>
 <th class="p-3">Category</th>
